@@ -122,8 +122,8 @@ function App() {
       if (isRunningAnimRef.current) {
         playerController.update(delta)
         weaponSystem.update()
-        networkManager.update()
       }
+      networkManager.update(delta)
 
       renderer.render(scene, camera)
     }

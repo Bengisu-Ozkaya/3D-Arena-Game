@@ -11,7 +11,8 @@ export class NetworkManager {
         this.remotePlayers = {}; // Diğer oyuncuların 3B modelleri: { id: mesh }
 
         this.lastSendTime = 0;
-        this.sendRate = 50; // Her 50ms'de bir (saniyede 20 kez) konum gönder
+        this.sendRate = 30; // 30ms (saniyede ~33 paket)
+        this.lastSentState = null; // Duran oyuncunun boşuna paket atmaması için
 
         this.connect();
     }
@@ -64,6 +65,10 @@ export class NetworkManager {
         gunMesh.position.set(0.35, 0.3, -0.35);
         mesh.add(gunMesh); // Silahı rakibin çocuğu yaptık, rakip döndükçe silahı da döner!
 
+        mesh.userData.targetPos = new THREE.Vector3(p.x, p.y, p.z);
+        mesh.userData.targetRotY = p.rotY || 0;
+        mesh.userData.targetScaleY = p.crouch ? 0.6 : 1.0;
+
         this.scene.add(mesh);
         this.remotePlayers[p.id] = mesh;
     }
@@ -71,11 +76,11 @@ export class NetworkManager {
     // Rakip hareket ettikçe konumunu, bakış yönünü ve çömelmesini günceller:
     updateRemotePlayer(p) {
         const mesh = this.remotePlayers[p.id];
-        if (!mesh) return;
+        if (!mesh || !mesh.userData.targetPos) return;
 
-        mesh.position.set(p.x, p.y, p.z);
-        mesh.rotation.y = p.rotY;
-        mesh.scale.y = p.crouch ? 0.6 : 1.0;
+        mesh.userData.targetPos.set(p.x, p.y, p.z);
+        mesh.userData.targetRotY = p.rotY;
+        mesh.userData.targetScaleY = p.crouch ? 0.6 : 1.0;
     }
 
     // Rakip oyundan çıkarsa 3B modelini sahneden ve VRAM'den temizler:
@@ -90,21 +95,48 @@ export class NetworkManager {
     }
 
     // Her 50ms'de bir kendi konumumuzu Python sunucusuna gönderir:
-    update() {
+    update(delta = 0.016) {
+        // 1. DİĞER OYUNCULARI HER KAREDE (60/120 FPS) HEDEF KONUMA YUMUŞAKÇA KAYDIR (Lerp):
+        const lerpFactor = Math.min(1, 18 * delta);
+        Object.values(this.remotePlayers).forEach((mesh) => {
+            if (mesh.userData.targetPos) {
+                mesh.position.lerp(mesh.userData.targetPos, lerpFactor);
+                mesh.rotation.y = mesh.userData.targetRotY;
+                mesh.scale.y += (mesh.userData.targetScaleY - mesh.scale.y) * lerpFactor;
+            }
+        });
+
+        // 2. KENDİ KONUMUMUZU GÖNDERME (Sadece her 30ms'de bir VE gerçekten hareket ettiysek!):
         if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
 
         const now = performance.now();
         if (now - this.lastSendTime < this.sendRate) return;
-        this.lastSendTime = now;
 
-        this.ws.send(JSON.stringify({
+        const currentState = {
             type: 'move',
-            x: this.player.position.x,
-            y: this.player.position.y,
-            z: this.player.position.z,
-            rotY: this.camera.rotation.y,
+            x: Number(this.player.position.x.toFixed(3)),
+            y: Number(this.player.position.y.toFixed(3)),
+            z: Number(this.player.position.z.toFixed(3)),
+            rotY: Number(this.camera.rotation.y.toFixed(3)),
             crouch: this.playerController.isCrouching
-        }));
+        };
+
+        // Eğer bir önceki gönderdiğimiz konumla birebir aynıysa (duruyorsak) boşuna paket atma!
+        const last = this.lastSentState;
+        if (
+            last &&
+            last.x === currentState.x &&
+            last.y === currentState.y &&
+            last.z === currentState.z &&
+            last.rotY === currentState.rotY &&
+            last.crouch === currentState.crouch
+        ) {
+            return;
+        }
+
+        this.lastSendTime = now;
+        this.lastSentState = currentState;
+        this.ws.send(JSON.stringify(currentState));
     }
 
     dispose() {
