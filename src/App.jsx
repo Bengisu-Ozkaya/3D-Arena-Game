@@ -3,6 +3,7 @@ import * as THREE from "three"
 import { ArenaMap } from "./game/world/ArenaMap"
 import { PlayerController } from "./game/controls/PlayerController"
 import { WeaponSystem } from "./game/combat/WeaponSystem"
+import { NetworkManager } from "./game/network/NetworkManager"
 
 function App() {
   const mountRef = useRef(null) // HTML'de canvas'ın içine konacağı <div>
@@ -70,6 +71,9 @@ function App() {
     })
     weaponSystemRef.current = weaponSystem
 
+    // 8. Çok Oyunculu Sistem
+    const networkManager = new NetworkManager(scene, player, camera, playerController)
+
     const handlePointerDown = (e) => {
       // Sadece bilgisayar faresi (mouse) Sol Tık (button === 0) yaptığında ateş et!
       if (e.pointerType === 'mouse' && e.button === 0 && isRunningAnimRef.current && playerController.controls.isLocked) {
@@ -118,6 +122,7 @@ function App() {
       if (isRunningAnimRef.current) {
         playerController.update(delta)
         weaponSystem.update()
+        networkManager.update()
       }
 
       renderer.render(scene, camera)
@@ -136,6 +141,7 @@ function App() {
       arenaMap.dispose()
       renderer.dispose()
       playerController.dispose()
+      networkManager.dispose()
       if (mountRef.current) {
         mountRef.current.innerHTML = ''
       }
