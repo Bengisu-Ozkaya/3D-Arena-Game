@@ -67,6 +67,9 @@ async def websocket_endpoint(websocket: WebSocket):
                     "player": p,
                 }, exclude_id=player_id)
 
+                
+    
+
     except WebSocketDisconnect:
         # 5. Oyuncu çıkarsa listeden sil ve diğerlerine haber ver
         connections.pop(player_id, None)

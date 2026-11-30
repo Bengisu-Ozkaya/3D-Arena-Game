@@ -21,11 +21,34 @@ function App() {
   //Mermi sayısı
   const [ammoInfo, setAmmoInfo] = useState({ ammo: 30, max: 90, isReloading: false })
 
+  //Oyuna girilen cihazın pc/telefon olduğunu söyler
+  const checkIsMobile = () =>
+    window.matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
 
+  const [isMobile, setIsMobile] = useState(checkIsMobile)
+
+  const toggleFullscreen = () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => { })
+    } else {
+      document.exitFullscreen?.().catch(() => { })
+    }
+  }
 
   const toggleRunning = () => {
-    SetIsRunning(!isRunning)
-    isRunningAnimRef.current = !isRunning
+    const nextState = !isRunning
+    SetIsRunning(nextState)
+    isRunningAnimRef.current = nextState
+    playerControllerRef.current?.setEnabled(nextState)
+
+    // Mobilde "Oyuna Başla" denildiğinde otomatik tam ekrana (Fullscreen) geç!
+    if (nextState && checkIsMobile() && !document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => { })
+    }
+
+    if (!nextState) {
+      weaponSystemRef.current?.stopFiring()
+    }
   }
 
   useEffect(() => {
@@ -107,6 +130,7 @@ function App() {
       camera.aspect = w / h
       camera.updateProjectionMatrix()
       renderer.setSize(w, h)
+      setIsMobile(checkIsMobile())
     }
     const resizeObserver = new ResizeObserver(handleResize)
     resizeObserver.observe(mountRef.current)
@@ -150,6 +174,7 @@ function App() {
 
   return (
     <div
+      onContextMenu={(e) => e.preventDefault()} // Uzun basınca / sağ tıklayınca açılan menüyü iptal eder
       style={{
         position: 'fixed',
         inset: 0,
@@ -207,7 +232,31 @@ function App() {
         </button>
       )}
 
-      {/* 4. Crosshair (Nişangah) */}
+      {/* Tam Ekran Butonu */}
+      {isRunning && (
+        <button
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            toggleFullscreen();
+          }}
+          style={{
+            position: 'absolute',
+            top: '20px',
+            left: '145px',
+            zIndex: 30,
+            padding: '8px 14px',
+            backgroundColor: 'rgba(0, 0, 0, 0.6)',
+            color: '#fff',
+            border: '1px solid rgba(255, 255, 255, 0.3)',
+            borderRadius: '4px',
+            cursor: 'pointer',
+          }}
+        >
+          ⛶ Tam Ekran
+        </button>
+      )}
+
+      {/* Crosshair (Nişangah) */}
       {isRunning && (
         <div
           style={{
@@ -227,7 +276,7 @@ function App() {
       )}
 
       {/* Zıplama Butonu */}
-      {isRunning && (
+      {isRunning && isMobile && (
         <button
           onPointerDown={(e) => {
             e.stopPropagation();
@@ -261,7 +310,7 @@ function App() {
       )}
 
       {/* Eğilme Butonu */}
-      {isRunning && (
+      {isRunning && isMobile && (
         <button
           onPointerDown={(e) => {
             e.stopPropagation();
@@ -295,7 +344,7 @@ function App() {
       )}
 
       {/* Ateş Etme Butonu */}
-      {isRunning && (
+      {isRunning && isMobile && (
         <button
           onPointerDown={(e) => {
             e.stopPropagation();
@@ -336,9 +385,7 @@ function App() {
         </button>
       )}
 
-
-
-
+      {/* Cephane Sayısı */}
       {isRunning && (
         <div
           onPointerDown={(e) => {

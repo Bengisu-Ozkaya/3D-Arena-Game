@@ -9,6 +9,8 @@ export class PlayerController {
         this.domElement = domElement;
         this.colliders = colliders
 
+        this.enabled = false; // "Oyuna Başla" denene kadar tüm kontroller kapalı!
+
         this.speed = 9.0;        // Karakterin yürüme hızı 
         this.velocityY = 0;       // Dikey anlık hız
         this.gravity = 42;     // Yerçekimi ivmesi 
@@ -25,6 +27,7 @@ export class PlayerController {
 
         // SADECE gerçek bilgisayar faresi (mouse) ile tıklandığında imleci kilitle (Mobilde kilit açmasını engeller!):
         this.onCanvasPointerDown = (e) => {
+            if (!this.enabled) return; // Oyun başlamadıysa fareyi kilitleme ve kamerayı döndürme!
             if (e.pointerType === 'mouse') {
                 this.controls.lock();
             }
@@ -40,6 +43,7 @@ export class PlayerController {
 
         // Sanal Joystick'i oluşturup canvas'ın bulunduğu kutunun içine ekliyoruz:
         this.joystick = new VirtualJoystick(this.domElement.parentElement || document.body);
+        this.joystick.base.style.display = 'none'; // Oyun başlayana kadar joystick gizli dursun
 
         // Hangi tuşlara basıldığını tutan nesne
         this.keys = {};
@@ -65,6 +69,7 @@ export class PlayerController {
         this.camera.rotation.order = 'YXZ';
 
         this.onTouchStart = (e) => {
+            if (!this.enabled) return; // Oyun başlamadıysa fareyi kilitleme ve kamerayı döndürme!
             for (let i = 0; i < e.changedTouches.length; i++) {
                 const touch = e.changedTouches[i];
                 // Eğer dokunma ekranın sağ yarısındaysa (ve henüz sağ parmak yoksa):
@@ -119,6 +124,21 @@ export class PlayerController {
         window.addEventListener('touchcancel', this.onTouchEnd);
     }
 
+    //Oyun başlamış mı durmuş mu kontrol edip ona göre hareket eder
+    //Bilgisayarda mobil tuşlarını gizler
+    setEnabled(value) {
+        this.enabled = value;
+        // Sadece oyun çalışıyorsa VE cihaz mobil/dokunmatikse joystick'i göster!
+        if (this.joystick && this.joystick.base) {
+            const isMobile = window.matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+            this.joystick.base.style.display = (value && isMobile) ? 'block' : 'none';
+        }
+        if (!value) {
+            this.controls.unlock();
+            this.touchLookId = null;
+            this.keys = {};
+        }
+    }
     //Zıplama
     jump() {
         if (this.isGrounded) {
