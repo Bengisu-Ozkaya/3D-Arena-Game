@@ -95,7 +95,7 @@ function App() {
     weaponSystemRef.current = weaponSystem
 
     // 8. Çok Oyunculu Sistem
-    const networkManager = new NetworkManager(scene, player, camera, playerController)
+    const networkManager = new NetworkManager(scene, player, camera, playerController, weaponSystem)
 
     const handlePointerDown = (e) => {
       // Sadece bilgisayar faresi (mouse) Sol Tık (button === 0) yaptığında ateş et!

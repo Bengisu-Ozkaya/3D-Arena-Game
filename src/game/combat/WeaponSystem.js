@@ -7,6 +7,8 @@ export class WeaponSystem {
         this.arenaMap = arenaMap
         this.onAmmoChange = onAmmoChange;
 
+        this.networkManager = null; // Çok oyunculu için mermi ateş edildi mi diye izlemek için
+
         this.raycaster = new THREE.Raycaster(); // lazer tabanca
 
         this.screenCenter = new THREE.Vector2(0, 0); // ekranın oratsındaki nişangah (0,0)
@@ -88,6 +90,10 @@ export class WeaponSystem {
             // Gökyüzüne sıkıldıysa ışın yönünde 60 metre uzağa kadar iz çiz ve çık:
             const skyPoint = this.raycaster.ray.at(60, new THREE.Vector3());
             this.createTracer(skyPoint);
+
+            const startPoint = new THREE.Vector3();
+            this.muzzle.getWorldPosition(startPoint);
+            this.networkManager?.sendShoot(startPoint, skyPoint, null);
             return;
         }
 
@@ -120,6 +126,13 @@ export class WeaponSystem {
         } else {
             // Hedef değilse (duvar, siper veya zeminse) mermi deliği bırak!
             this.createBulletHole(intersects[0]);
+
+            const startPoint = new THREE.Vector3();
+            this.muzzle.getWorldPosition(startPoint);
+            const worldNormal = hitObject.userData.isTarget
+                ? null
+                : intersects[0].face.normal.clone().transformDirection(hitObject.matrixWorld);
+            this.networkManager?.sendShoot(startPoint, intersects[0].point, worldNormal);
         }
 
 
@@ -151,10 +164,13 @@ export class WeaponSystem {
         }
     }
 
-    createTracer(endPoint) {
-        // Başlangıç: Kameranın konumu ama 0.25m aşağısı (silah namlusu hizası)
+    createTracer(endPoint, customStartPoint = null) {
         const startPoint = new THREE.Vector3();
-        this.muzzle.getWorldPosition(startPoint); // Namlunun dünyadaki tam koordinatını al!
+        if (customStartPoint) {
+            startPoint.set(customStartPoint.x, customStartPoint.y, customStartPoint.z);
+        } else {
+            this.muzzle.getWorldPosition(startPoint);
+        }
 
         // İki nokta arasına çizgi geometrisi oluştur
         const geometry = new THREE.BufferGeometry().setFromPoints([startPoint, endPoint]);
@@ -195,6 +211,31 @@ export class WeaponSystem {
             this.scene.remove(oldestHole);
             oldestHole.geometry.dispose();
             oldestHole.material.dispose();
+        }
+    }
+
+    createRemoteShot(start, end, normal) {
+        const endVec = new THREE.Vector3(end.x, end.y, end.z);
+        this.createTracer(endVec, start);
+
+        // Eğer mermi bir duvara/zemine çarptıysa (normal varsa) karşı ekranda da mermi deliği aç!
+        if (normal) {
+            const normVec = new THREE.Vector3(normal.x, normal.y, normal.z);
+            const holeGeo = new THREE.CircleGeometry(0.06, 8);
+            const holeMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
+            const hole = new THREE.Mesh(holeGeo, holeMat);
+
+            hole.position.copy(endVec).addScaledVector(normVec, 0.005);
+            hole.lookAt(endVec.clone().add(normVec));
+
+            this.scene.add(hole);
+            this.bulletHoles.push(hole);
+            if (this.bulletHoles.length > this.maxBulletHoles) {
+                const oldestHole = this.bulletHoles.shift();
+                this.scene.remove(oldestHole);
+                oldestHole.geometry.dispose();
+                oldestHole.material.dispose();
+            }
         }
     }
 

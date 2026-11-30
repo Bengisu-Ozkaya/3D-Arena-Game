@@ -67,7 +67,15 @@ async def websocket_endpoint(websocket: WebSocket):
                     "player": p,
                 }, exclude_id=player_id)
 
-                
+            elif msg["type"] == "shoot":
+                # Bir oyuncu ateş ettiğinde lazerin başlangıç ve bitiş noktasını diğerlerine yayınla!
+                await broadcast({
+                    "type": "player_shot",
+                    "id": player_id,
+                    "start": msg["start"],
+                    "end": msg["end"],
+                    "normal": msg.get("normal"),
+                }, exclude_id=player_id)
     
 
     except WebSocketDisconnect:

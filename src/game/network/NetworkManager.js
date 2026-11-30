@@ -1,11 +1,14 @@
 import * as THREE from 'three';
+import { WeaponSystem } from '../combat/WeaponSystem';
 
 export class NetworkManager {
-    constructor(scene, player, camera, playerController) {
+    constructor(scene, player, camera, playerController, weaponSystem) {
         this.scene = scene;
         this.player = player;
         this.camera = camera;
         this.playerController = playerController;
+        this.weaponSystem = weaponSystem;
+        if (this.weaponSystem) this.weaponSystem.networkManager = this;
 
         this.myId = null;
         this.remotePlayers = {}; // Diğer oyuncuların 3B modelleri: { id: mesh }
@@ -13,6 +16,8 @@ export class NetworkManager {
         this.lastSendTime = 0;
         this.sendRate = 30; // 30ms (saniyede ~33 paket)
         this.lastSentState = null; // Duran oyuncunun boşuna paket atmaması için
+
+
 
         this.connect();
     }
@@ -44,6 +49,8 @@ export class NetworkManager {
                 this.updateRemotePlayer(msg.player);
             } else if (msg.type === 'player_left') {
                 this.removeRemotePlayer(msg.id);
+            } else if (msg.type === 'player_shot') {
+                this.weaponSystem?.createRemoteShot(msg.start, msg.end, msg.normal);
             }
         };
     }
@@ -92,6 +99,16 @@ export class NetworkManager {
         mesh.geometry.dispose();
         mesh.material.dispose();
         delete this.remotePlayers[id];
+    }
+
+    sendShoot(start, end, normal) {
+        if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+        this.ws.send(JSON.stringify({
+            type: 'shoot',
+            start: { x: start.x, y: start.y, z: start.z },
+            end: { x: end.x, y: end.y, z: end.z },
+            normal: normal ? { x: normal.x, y: normal.y, z: normal.z } : null
+        }));
     }
 
     // Her 50ms'de bir kendi konumumuzu Python sunucusuna gönderir:
