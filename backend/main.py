@@ -1,8 +1,8 @@
 import json
 import uuid
-
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 import random
+import asyncio
 
 # Haritadaki güvenli doğma noktaları (Siperlerle çakışmaz)
 SPAWN_POINTS = [
@@ -25,6 +25,24 @@ async def broadcast(message: dict, exclude_id: str | None = None):
     for pid, ws in list(connections.items()):
         if pid != exclude_id:
             await ws.send_text(data)
+
+
+async def respawn_player(player_id: str):
+    """3 saniye bekleyip oyuncuyu yeni bir köşede yeniden doğurur."""
+    await asyncio.sleep(3)
+    if player_id not in players:
+        return  # Oyuncu 3 saniye içinde oyundan çıktıysa iptal et
+
+    new_spawn = random.choice(SPAWN_POINTS)
+    p = players[player_id]
+    p["hp"] = 100
+    p["x"], p["y"], p["z"] = new_spawn
+
+    await broadcast({
+        "type": "player_respawned",
+        "id": player_id,
+        "spawn": {"x": new_spawn[0], "y": new_spawn[1], "z": new_spawn[2]},
+    })
 
 
 @app.websocket("/ws")
@@ -91,37 +109,38 @@ async def websocket_endpoint(websocket: WebSocket):
                 }, exclude_id=player_id)
             
             elif msg["type"] == "hit":
-             target_id = msg.get("targetId")
-             target = players.get(target_id)
-             if not target or target["hp"] <= 0:
-                 continue
+                target_id = msg.get("targetId")
+                target = players.get(target_id)
+                if not target or target["hp"] <= 0:
+                    continue
 
-             # Her mermi 25 hasar vurur (4 mermide ölür)
-             target["hp"] -= 25
+                # Her mermi 25 hasar vurur (4 mermide ölür)
+                target["hp"] -= 25
 
-             if target["hp"] <= 0:
-                 # ÖLÜM VE YENİDEN DOĞMA (RESPAWN)
-                 players[player_id]["kills"] += 1
-                 target["deaths"] += 1
-                 target["hp"] = 100
-                 new_spawn = random.choice(SPAWN_POINTS)
-                 target["x"], target["y"], target["z"] = new_spawn
+                if target["hp"] <= 0:
+                    target["hp"] = 0
+                    players[player_id]["kills"] += 1
+                    target["deaths"] += 1
 
-                 await broadcast({
-                     "type": "player_killed",
-                     "killerId": player_id,
-                     "victimId": target_id,
-                     "spawn": {"x": new_spawn[0], "y": new_spawn[1], "z": new_spawn[2]},
-                     "players": players,
-                 })  # exclude_id yok -> Vuran da ölen de herkes duysun!
-             else:
-                 # Sadece hasar aldı (henüz ölmedi)
-                 await broadcast({
-                     "type": "player_damaged",
-                     "targetId": target_id,
-                     "attackerId": player_id,
-                     "hp": target["hp"],
-                 })
+                    await broadcast({
+                        "type": "player_killed",
+                        "killerId": player_id,
+                        "victimId": target_id,
+                        "players": players,
+                    })
+
+                    # Diğer oyuncuları dondurmadan arka planda 3 saniyelik respawn başlat!
+                    asyncio.create_task(respawn_player(target_id))
+                else:
+                    # Sadece hasar aldı (henüz ölmedi)
+                    await broadcast({
+                        "type": "player_damaged",
+                        "targetId": target_id,
+                        "attackerId": player_id,
+                        "hp": target["hp"],
+                    })
+
+   
     
 
     except WebSocketDisconnect:

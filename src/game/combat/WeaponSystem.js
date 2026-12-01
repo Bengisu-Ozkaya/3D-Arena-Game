@@ -85,7 +85,7 @@ export class WeaponSystem {
 
         // Haritadaki duvar/hedefler + Odadaki diğer oyuncuların 3B gövdelerini tek listede tara:
         const remoteMeshes = this.networkManager
-            ? Object.values(this.networkManager.remotePlayers)
+            ? Object.values(this.networkManager.remotePlayers).filter((m) => m.visible)
             : [];
         const shootables = [...this.arenaMap.mapGroup.children, ...remoteMeshes];
 

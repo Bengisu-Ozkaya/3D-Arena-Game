@@ -64,10 +64,32 @@ export class NetworkManager {
                 }
             } else if (msg.type === 'player_killed') {
                 if (msg.victimId === this.myId) {
-                    // Biz öldük -> Yeni doğma noktasına ışınlan ve cephaneyi yenile!
+                    // Biz öldük -> 3 saniye boyunca hareket ve ateşi kilitle!
+                    this.playerController.setEnabled(false);
+                    this.weaponSystem?.stopFiring();
+                } else {
+                    // Rakip öldü -> 3 saniye boyunca 3B gövdesini gizle
+                    const mesh = this.remotePlayers[msg.victimId];
+                    if (mesh) mesh.visible = false;
+                }
+
+                const me = msg.players[this.myId];
+                if (me) {
+                    this.onStatsChange?.({
+                        hp: me.hp,
+                        kills: me.kills,
+                        deaths: me.deaths,
+                        damaged: msg.victimId === this.myId,
+                        isDead: msg.victimId === this.myId
+                    });
+                }
+            } else if (msg.type === 'player_respawned') {
+                if (msg.id === this.myId) {
+                    // 3 saniye doldu -> Yeni köşede doğ, kontrolleri ve cephaneyi yenile!
                     this.player.position.set(msg.spawn.x, msg.spawn.y, msg.spawn.z);
                     this.camera.position.set(msg.spawn.x, msg.spawn.y + 0.7, msg.spawn.z);
                     this.playerController.velocityY = 0;
+                    this.playerController.setEnabled(true);
 
                     if (this.weaponSystem) {
                         this.weaponSystem.ammo = this.weaponSystem.maxAmmo;
@@ -76,24 +98,15 @@ export class NetworkManager {
                         this.weaponSystem.gun.rotation.x = 0;
                         this.weaponSystem.onAmmoChange?.(30, 90, false);
                     }
+                    this.onStatsChange?.({ hp: 100, isDead: false });
                 } else {
-                    // Rakip öldü -> Yeni köşeye anında ışınla (uçarak gitmesin)
-                    const mesh = this.remotePlayers[msg.victimId];
+                    // Rakip 3 saniye sonra yeni köşede tekrar belirsin!
+                    const mesh = this.remotePlayers[msg.id];
                     if (mesh) {
                         mesh.position.set(msg.spawn.x, msg.spawn.y, msg.spawn.z);
                         mesh.userData.targetPos?.set(msg.spawn.x, msg.spawn.y, msg.spawn.z);
+                        mesh.visible = true;
                     }
-                }
-
-                // Kendi güncel can / kill / ölüm sayımızı HUD'a bildir:
-                const me = msg.players[this.myId];
-                if (me) {
-                    this.onStatsChange?.({
-                        hp: me.hp,
-                        kills: me.kills,
-                        deaths: me.deaths,
-                        damaged: msg.victimId === this.myId
-                    });
                 }
             }
         };
