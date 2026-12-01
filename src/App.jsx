@@ -21,6 +21,9 @@ function App() {
   //Mermi sayısı
   const [ammoInfo, setAmmoInfo] = useState({ ammo: 30, max: 90, isReloading: false })
 
+  const [playerStats, setPlayerStats] = useState({ hp: 100, kills: 0, deaths: 0 })
+  const [damageFlash, setDamageFlash] = useState(false)
+
   //Oyuna girilen cihazın pc/telefon olduğunu söyler
   const checkIsMobile = () =>
     window.matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
@@ -95,7 +98,20 @@ function App() {
     weaponSystemRef.current = weaponSystem
 
     // 8. Çok Oyunculu Sistem
-    const networkManager = new NetworkManager(scene, player, camera, playerController, weaponSystem)
+    const networkManager = new NetworkManager(
+      scene, player, camera, playerController, weaponSystem,
+      (stats) => {
+        setPlayerStats((prev) => ({
+          hp: stats.hp ?? prev.hp,
+          kills: stats.kills ?? prev.kills,
+          deaths: stats.deaths ?? prev.deaths,
+        }))
+        if (stats.damaged) {
+          setDamageFlash(true)
+          setTimeout(() => setDamageFlash(false), 180)
+        }
+      }
+    )
 
     const handlePointerDown = (e) => {
       // Sadece bilgisayar faresi (mouse) Sol Tık (button === 0) yaptığında ateş et!
@@ -402,6 +418,76 @@ function App() {
           }}
         >
           {ammoInfo.isReloading ? 'DOLDURULUYOR...' : `🔫 ${ammoInfo.ammo} / ${ammoInfo.max}`}
+        </div>
+      )}
+
+      {/* Vurulunca Ekran Kenarlarında Kırmızı Parlama */}
+      {damageFlash && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            pointerEvents: 'none',
+            boxShadow: 'inset 0 0 90px rgba(255, 0, 0, 0.75)',
+            zIndex: 25
+          }}
+        />
+      )}
+
+      {/* Üst Orta: Skor (Kill / Ölüm) */}
+      {isRunning && (
+        <div
+          style={{
+            position: 'absolute',
+            top: '16px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            padding: '6px 16px',
+            backgroundColor: 'rgba(0, 0, 0, 0.6)',
+            border: '1px solid rgba(255, 255, 255, 0.25)',
+            borderRadius: '8px',
+            color: '#fff',
+            fontFamily: 'monospace',
+            fontSize: '16px',
+            fontWeight: 'bold',
+            pointerEvents: 'none',
+            zIndex: 20
+          }}
+        >
+          🏆 {playerStats.kills} &nbsp;|&nbsp; 💀 {playerStats.deaths}
+        </div>
+      )}
+
+      {/* Alt Orta: Can Barı (100 HP) */}
+      {isRunning && (
+        <div
+          style={{
+            position: 'absolute',
+            bottom: '20px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            width: '180px',
+            padding: '6px 10px',
+            backgroundColor: 'rgba(0, 0, 0, 0.6)',
+            border: '1px solid rgba(255, 255, 255, 0.25)',
+            borderRadius: '8px',
+            pointerEvents: 'none',
+            zIndex: 20
+          }}
+        >
+          <div style={{ color: '#fff', fontFamily: 'monospace', fontSize: '14px', fontWeight: 'bold', marginBottom: '4px', textAlign: 'center' }}>
+            ❤️ {playerStats.hp} HP
+          </div>
+          <div style={{ width: '100%', height: '8px', backgroundColor: '#333', borderRadius: '4px', overflow: 'hidden' }}>
+            <div
+              style={{
+                width: `${playerStats.hp}%`,
+                height: '100%',
+                backgroundColor: playerStats.hp <= 30 ? '#ff3333' : '#00e676',
+                transition: 'width 0.15s ease'
+              }}
+            />
+          </div>
         </div>
       )}
     </div>

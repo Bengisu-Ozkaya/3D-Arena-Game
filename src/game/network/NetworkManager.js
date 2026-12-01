@@ -2,13 +2,14 @@ import * as THREE from 'three';
 import { WeaponSystem } from '../combat/WeaponSystem';
 
 export class NetworkManager {
-    constructor(scene, player, camera, playerController, weaponSystem) {
+    constructor(scene, player, camera, playerController, weaponSystem, onStatsChange) {
         this.scene = scene;
         this.player = player;
         this.camera = camera;
         this.playerController = playerController;
         this.weaponSystem = weaponSystem;
         if (this.weaponSystem) this.weaponSystem.networkManager = this;
+        this.onStatsChange = onStatsChange;
 
         this.myId = null;
         this.remotePlayers = {}; // Diğer oyuncuların 3B modelleri: { id: mesh }
@@ -16,8 +17,6 @@ export class NetworkManager {
         this.lastSendTime = 0;
         this.sendRate = 30; // 30ms (saniyede ~33 paket)
         this.lastSentState = null; // Duran oyuncunun boşuna paket atmaması için
-
-
 
         this.connect();
     }
@@ -51,6 +50,51 @@ export class NetworkManager {
                 this.removeRemotePlayer(msg.id);
             } else if (msg.type === 'player_shot') {
                 this.weaponSystem?.createRemoteShot(msg.start, msg.end, msg.normal);
+            } else if (msg.type === 'player_damaged') {
+                if (msg.targetId === this.myId) {
+                    // Biz vurulduk! Canımızı güncelle ve ekranı kırmızı parlat:
+                    this.onStatsChange?.({ hp: msg.hp, damaged: true });
+                } else {
+                    // Rakip vuruldu! 3B gövdesini 120ms beyaza parlat (Vuruş hissi):
+                    const mesh = this.remotePlayers[msg.targetId];
+                    if (mesh) {
+                        mesh.material.color.setHex(0xffffff);
+                        setTimeout(() => mesh.material.color.setHex(0xe63946), 120);
+                    }
+                }
+            } else if (msg.type === 'player_killed') {
+                if (msg.victimId === this.myId) {
+                    // Biz öldük -> Yeni doğma noktasına ışınlan ve cephaneyi yenile!
+                    this.player.position.set(msg.spawn.x, msg.spawn.y, msg.spawn.z);
+                    this.camera.position.set(msg.spawn.x, msg.spawn.y + 0.7, msg.spawn.z);
+                    this.playerController.velocityY = 0;
+
+                    if (this.weaponSystem) {
+                        this.weaponSystem.ammo = this.weaponSystem.maxAmmo;
+                        this.weaponSystem.reserveAmmo = 90;
+                        this.weaponSystem.isReloading = false;
+                        this.weaponSystem.gun.rotation.x = 0;
+                        this.weaponSystem.onAmmoChange?.(30, 90, false);
+                    }
+                } else {
+                    // Rakip öldü -> Yeni köşeye anında ışınla (uçarak gitmesin)
+                    const mesh = this.remotePlayers[msg.victimId];
+                    if (mesh) {
+                        mesh.position.set(msg.spawn.x, msg.spawn.y, msg.spawn.z);
+                        mesh.userData.targetPos?.set(msg.spawn.x, msg.spawn.y, msg.spawn.z);
+                    }
+                }
+
+                // Kendi güncel can / kill / ölüm sayımızı HUD'a bildir:
+                const me = msg.players[this.myId];
+                if (me) {
+                    this.onStatsChange?.({
+                        hp: me.hp,
+                        kills: me.kills,
+                        deaths: me.deaths,
+                        damaged: msg.victimId === this.myId
+                    });
+                }
             }
         };
     }
@@ -64,6 +108,8 @@ export class NetworkManager {
         const mat = new THREE.MeshStandardMaterial({ color: 0xe63946 });
         const mesh = new THREE.Mesh(geo, mat);
         mesh.position.set(p.x, p.y, p.z);
+
+        mesh.userData.playerId = p.id;
 
         // Rakibin hangi yöne baktığını görmek için eline küçük bir silah kutusu ekleyelim:
         const gunGeo = new THREE.BoxGeometry(0.1, 0.12, 0.45);
@@ -109,6 +155,11 @@ export class NetworkManager {
             end: { x: end.x, y: end.y, z: end.z },
             normal: normal ? { x: normal.x, y: normal.y, z: normal.z } : null
         }));
+    }
+
+    sendHit(targetId) {
+        if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+        this.ws.send(JSON.stringify({ type: 'hit', targetId }));
     }
 
     // Her 50ms'de bir kendi konumumuzu Python sunucusuna gönderir:
