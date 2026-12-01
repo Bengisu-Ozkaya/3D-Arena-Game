@@ -83,11 +83,17 @@ export class WeaponSystem {
 
         this.raycaster.setFromCamera(this.screenCenter, this.camera)
 
-        const intersects = this.raycaster.intersectObjects(this.arenaMap.mapGroup.children)
+        // Haritadaki duvar/hedefler + Odadaki diğer oyuncuların 3B gövdelerini tek listede tara:
+        const remoteMeshes = this.networkManager
+            ? Object.values(this.networkManager.remotePlayers)
+            : [];
+        const shootables = [...this.arenaMap.mapGroup.children, ...remoteMeshes];
 
-        // 1. Işın hiçbir şeye çarpmadıysa (gökyüzüne sıkıldıysa) çık:
+        // false = sadece ana gövdeleri tara (silah alt parçalarıyla karışmasın)
+        const intersects = this.raycaster.intersectObjects(shootables, false);
+
+        // 1. Işın hiçbir şeye çarpmadıysa (gökyüzüne sıkıldıysa):
         if (intersects.length === 0) {
-            // Gökyüzüne sıkıldıysa ışın yönünde 60 metre uzağa kadar iz çiz ve çık:
             const skyPoint = this.raycaster.ray.at(60, new THREE.Vector3());
             this.createTracer(skyPoint);
 
@@ -97,43 +103,42 @@ export class WeaponSystem {
             return;
         }
 
-        // Bir şeye çarptıysa tam çarptığı 3B noktaya (point) kadar iz çiz!
         this.createTracer(intersects[0].point);
-
-        // 2. Işının İLK çarptığı nesneyi al (en yakındaki nesne):
         const hitObject = intersects[0].object;
+        let worldNormal = null;
 
-        // 3. Çarptığımız nesne bir hedef mi? (Duvar veya zeminse burası false çıkar!)
-        if (hitObject.userData.isTarget) {
-            hitObject.userData.hp -= 1; // Canını 1 azalt
+        // 2. Çarptığımız şey GERÇEK BİR RAKİP OYUNCU MU?
+        if (hitObject.userData.playerId) {
+            this.networkManager?.sendHit(hitObject.userData.playerId);
 
-            // Vuruş Hissiyatı: 120 milisaniyeliğine kırmızıya parlat, sonra turuncuya döndür
+            // 3. Yoksa antrenman hedefi mi?
+        } else if (hitObject.userData.isTarget) {
+            hitObject.userData.hp -= 1;
             hitObject.material.color.setHex(0xff2222);
             setTimeout(() => {
                 hitObject.material.color.setHex(0xffaa00);
             }, 120);
 
-            // 4. Canı bittiyse arenada rastgele yeni bir konuma ışınla ve canını yenile!
             if (hitObject.userData.hp <= 0) {
-                const randomX = (Math.random() - 0.5) * 40; // -20 ile +20 arası
-                const randomZ = (Math.random() - 0.5) * 40; // -20 ile +20 arası
+                const randomX = (Math.random() - 0.5) * 40;
+                const randomZ = (Math.random() - 0.5) * 40;
                 hitObject.position.set(randomX, 0.9, randomZ);
-
-                hitObject.userData.collider.setFromObject(hitObject); // Collider'ı da yeni konuma taşı
-
+                hitObject.userData.collider.setFromObject(hitObject);
                 hitObject.userData.hp = 3;
             }
-        } else {
-            // Hedef değilse (duvar, siper veya zeminse) mermi deliği bırak!
-            this.createBulletHole(intersects[0]);
 
-            const startPoint = new THREE.Vector3();
-            this.muzzle.getWorldPosition(startPoint);
-            const worldNormal = hitObject.userData.isTarget
-                ? null
-                : intersects[0].face.normal.clone().transformDirection(hitObject.matrixWorld);
-            this.networkManager?.sendShoot(startPoint, intersects[0].point, worldNormal);
+            // 4. Duvar, siper veya zeminse mermi deliği bırak!
+        } else {
+            this.createBulletHole(intersects[0]);
+            worldNormal = intersects[0].face.normal
+                .clone()
+                .transformDirection(hitObject.matrixWorld);
         }
+
+        // Her atışı (ister rakibe ister duvara) karşı ekrana lazer olarak gönder:
+        const startPoint = new THREE.Vector3();
+        this.muzzle.getWorldPosition(startPoint);
+        this.networkManager?.sendShoot(startPoint, intersects[0].point, worldNormal);
 
 
     }
