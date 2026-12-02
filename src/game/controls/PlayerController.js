@@ -47,8 +47,22 @@ export class PlayerController {
 
         // Hangi tuşlara basıldığını tutan nesne
         this.keys = {};
+        const gameKeys = new Set([
+            'KeyW', 'KeyA', 'KeyS', 'KeyD',
+            'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+            'Space', 'KeyC', 'KeyR', 'ControlLeft', 'ControlRight'
+        ]);
 
         this.onKeyDown = (e) => {
+            const isDevTools =
+                e.code === 'F12' ||
+                (e.ctrlKey && e.shiftKey && (e.code === 'KeyI' || e.code === 'KeyJ' || e.code === 'KeyC'));
+
+            // Oyun ekranı açıkken (this.enabled) Ctrl+D (Favorilere ekle), Ctrl+S (Kaydet),
+            // Ctrl+R (Çömelirken şarjör değiştirince sayfa yenileme!) gibi tüm kısayolları engelle:
+            if (this.enabled && !isDevTools && (gameKeys.has(e.code) || e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+            }
             this.keys[e.code] = true;
         };
 
@@ -56,8 +70,13 @@ export class PlayerController {
             this.keys[e.code] = false;
         };
 
-        window.addEventListener('keydown', this.onKeyDown);
+        this.onWindowBlur = () => {
+            this.keys = {};
+        };
+
+        window.addEventListener('keydown', this.onKeyDown, { capture: true });
         window.addEventListener('keyup', this.onKeyUp);
+        window.addEventListener('blur', this.onWindowBlur);
 
         // --- MOBİL DOKUNMATİK KAMERA KONTROLÜ (SAĞ EL) ---
         this.touchLookId = null; // Sadece sağ ele ait parmağın ID'si
@@ -176,8 +195,9 @@ export class PlayerController {
         this.controls.dispose();
         this.domElement.removeEventListener('pointerdown', this.onCanvasPointerDown);
         if (this.joystick) this.joystick.dispose(); // Joystick'i ekrandan kaldırır
-        window.removeEventListener('keydown', this.onKeyDown);
+        window.removeEventListener('keydown', this.onKeyDown, { capture: true });
         window.removeEventListener('keyup', this.onKeyUp);
+        window.removeEventListener('blur', this.onWindowBlur);
         window.removeEventListener('touchstart', this.onTouchStart);
         window.removeEventListener('touchmove', this.onTouchMove);
         window.removeEventListener('touchend', this.onTouchEnd);
@@ -201,7 +221,7 @@ export class PlayerController {
         }
 
         //çömelmek için ctrl veya c tuşuna basılı tutuluyor mu?
-        const isKeyCrouch = this.controls.isLocked && (this.keys['ControlLeft'] || this.keys['KeyC']);
+        const isKeyCrouch = this.controls.isLocked && (this.keys['ControlLeft'] || this.keys['ControlRight'] || this.keys['KeyC']);
         this.isCrouching = isKeyCrouch || this.mobileCrouch;
 
         // 2. Sanal Joystick Girdileri (Mobil)

@@ -94,6 +94,7 @@ export class NetworkManager {
                         mesh.position.set(msg.player.x, msg.player.y, msg.player.z);
                         mesh.userData.targetPos?.set(msg.player.x, msg.player.y, msg.player.z);
                         mesh.userData.targetRotY = msg.player.rotY || 0;
+                        this.refreshNameSprite(mesh, msg.player.name, msg.player.team);
                     }
                 }
             } else if (msg.type === 'game_started') {
@@ -247,8 +248,64 @@ export class NetworkManager {
                 existing.userData.teamColor = teamColor;
                 existing.material.color.setHex(teamColor);
                 existing.visible = p.hp > 0;
+                this.refreshNameSprite(existing, p.name, p.team);
             }
         });
+    }
+
+    // Oyuncunun kafasının üstünde sürekli kameraya bakan (Billboard) 3B isim etiketi üretir:
+    createNameSprite(name, team) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 256;
+        canvas.height = 64;
+        const ctx = canvas.getContext('2d');
+
+        const borderColor = team === 'blue' ? '#4dabf7' : '#ff6b6b';
+        ctx.fillStyle = 'rgba(12, 14, 22, 0.8)';
+        ctx.strokeStyle = borderColor;
+        ctx.lineWidth = 3;
+
+        ctx.beginPath();
+        if (ctx.roundRect) {
+            ctx.roundRect(6, 8, 244, 48, 12);
+        } else {
+            ctx.rect(6, 8, 244, 48);
+        }
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.font = 'bold 26px sans-serif';
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText((name || 'Oyuncu').slice(0, 16), 128, 33);
+
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.colorSpace = THREE.SRGBColorSpace;
+
+        // depthTest: true (varsayılan) kalsın ki duvar/siper arkasındaki rakibin ismi duvarı delmesin!
+        const mat = new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false });
+        const sprite = new THREE.Sprite(mat);
+        sprite.position.set(0, 1.28, 0);
+        sprite.scale.set(1.8, 0.45, 1);
+        return sprite;
+    }
+
+    // Oyuncu ilk eklendiğinde veya takım değiştirdiğinde kafa üstü isim etiketini yeniler:
+    refreshNameSprite(mesh, name, team) {
+        if (mesh.userData.playerName === name && mesh.userData.playerTeam === team) return;
+
+        if (mesh.userData.nameSprite) {
+            mesh.remove(mesh.userData.nameSprite);
+            mesh.userData.nameSprite.material.map?.dispose();
+            mesh.userData.nameSprite.material.dispose();
+        }
+
+        const sprite = this.createNameSprite(name, team);
+        mesh.add(sprite);
+        mesh.userData.nameSprite = sprite;
+        mesh.userData.playerName = name;
+        mesh.userData.playerTeam = team;
     }
 
     // Odaya giren diğer oyuncuyu takım renginde 3B sahnede oluşturur:
@@ -263,6 +320,7 @@ export class NetworkManager {
 
         mesh.userData.playerId = p.id;
         mesh.userData.teamColor = teamColor;
+        this.refreshNameSprite(mesh, p.name, p.team);
 
         // Rakibin hangi yöne baktığını görmek için eline küçük bir silah kutusu ekleyelim:
         const gunGeo = new THREE.BoxGeometry(0.1, 0.12, 0.45);
@@ -296,9 +354,10 @@ export class NetworkManager {
 
         this.scene.remove(mesh);
         mesh.traverse((child) => {
-            if (child.isMesh) {
-                child.geometry.dispose();
-                child.material.dispose();
+            if (child.isMesh || child.isSprite) {
+                child.geometry?.dispose();
+                child.material?.map?.dispose();
+                child.material?.dispose();
             }
         });
         delete this.remotePlayers[id];
@@ -360,6 +419,9 @@ export class NetworkManager {
                 mesh.position.lerp(mesh.userData.targetPos, lerpFactor);
                 mesh.rotation.y = mesh.userData.targetRotY;
                 mesh.scale.y += (mesh.userData.targetScaleY - mesh.scale.y) * lerpFactor;
+                if (mesh.userData.nameSprite) {
+                    mesh.userData.nameSprite.scale.y = 0.45 / mesh.scale.y;
+                }
             }
         });
 

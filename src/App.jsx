@@ -244,6 +244,28 @@ function App() {
     }
     window.addEventListener('keydown', handleReloadKey)
 
+    // Tam ekranda tarayıcının Ctrl+W (sekme kapatma) kısayolunu bile oyuna yönlendirir (Keyboard Lock API):
+    const handleFullscreenChange = () => {
+      if (document.fullscreenElement) {
+        navigator.keyboard?.lock?.([
+          'KeyW', 'KeyA', 'KeyS', 'KeyD',
+          'Space', 'KeyC', 'KeyR', 'ControlLeft', 'ControlRight'
+        ]).catch(() => { })
+      } else {
+        navigator.keyboard?.unlock?.()
+      }
+    }
+    document.addEventListener('fullscreenchange', handleFullscreenChange)
+
+    // Pencere modunda yanlışlıkla Ctrl+W basılırsa aktif maçın aniden kapanmasını önler:
+    const handleBeforeUnload = (e) => {
+      if (isRunningAnimRef.current) {
+        e.preventDefault()
+        e.returnValue = ''
+      }
+    }
+    window.addEventListener('beforeunload', handleBeforeUnload)
+
     // Pencere veya telefon boyutu değiştiğinde otomatik uyum sağla:
     const handleResize = () => {
       if (!mountRef.current) return
@@ -281,6 +303,9 @@ function App() {
       window.removeEventListener('pointerdown', handlePointerDown)
       window.removeEventListener('pointerup', handlePointerUp)
       window.removeEventListener('keydown', handleReloadKey)
+      document.removeEventListener('fullscreenchange', handleFullscreenChange)
+      window.removeEventListener('beforeunload', handleBeforeUnload)
+      navigator.keyboard?.unlock?.()
       resizeObserver.disconnect()
       weaponSystem.dispose()
       arenaMap.dispose()
@@ -741,7 +766,12 @@ function App() {
                   </button>
                 ) : isHost ? (
                   <button
-                    onClick={() => networkManagerRef.current?.startGame()}
+                    onClick={() => {
+                      networkManagerRef.current?.startGame()
+                      try {
+                        if (!checkIsMobile()) playerControllerRef.current?.controls?.lock()
+                      } catch { }
+                    }}
                     style={{
                       flex: 1,
                       padding: '11px',

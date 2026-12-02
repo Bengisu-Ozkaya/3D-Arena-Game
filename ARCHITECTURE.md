@@ -149,6 +149,7 @@ flowchart TD
 * **Entity Interpolation (`Lerp`):** Sunucudan `30ms` aralıklarla gelen pozisyon güncellemeleri doğrudan ışınlama yerine her karede `mesh.position.lerp(targetPos, Math.min(1, 18 * delta))` ile yumuşatılarak `60/120 FPS` akıcılığı elde edildi.
 * **Delta Filtering (`lastSentState`):** Karakter hareket etmediğinde ve dönmediğinde ağa boşuna `move` paketi gönderilmez; böylece bant genişliği ve sunucu yükü minimize edilir.
 * **Takım Renkleri ve Vuruş Geri Bildirimi:** Kırmızı (`0xe63946`) ve Mavi (`0x2468ac`) takım modelleri vuruş anında `120ms` beyaza parlar ve ardından `mesh.userData.teamColor` üzerinden kendi takım rengine geri döner.
+* **3B İsim Etiketleri (`THREE.Sprite` & `CanvasTexture` Billboard):** HTML5 2D `<canvas>` dokusu ile oluşturulan takım çerçeveli isim etiketleri her açıdan kameraya döner; `depthTest: true` sayesinde siper arkasında çömelince isim etiketi de duvar arkasında gizlenir ve çömelme (`scale.y = 0.6`) sırasında yazının basıklaşmaması için ters ölçekleme (`0.45 / mesh.scale.y`) uygulanır.
 
 ### 7.3. 4 Aşamalı Lobi Akışı (`App.jsx`)
 
