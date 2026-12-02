@@ -1,8 +1,7 @@
 import * as THREE from 'three';
-import { WeaponSystem } from '../combat/WeaponSystem';
 
 export class NetworkManager {
-    constructor(scene, player, camera, playerController, weaponSystem, onStatsChange) {
+    constructor(scene, player, camera, playerController, weaponSystem, onStatsChange, onLobbyChange) {
         this.scene = scene;
         this.player = player;
         this.camera = camera;
@@ -10,9 +9,11 @@ export class NetworkManager {
         this.weaponSystem = weaponSystem;
         if (this.weaponSystem) this.weaponSystem.networkManager = this;
         this.onStatsChange = onStatsChange;
+        this.onLobbyChange = onLobbyChange;
 
         this.myId = null;
         this.remotePlayers = {}; // Diğer oyuncuların 3B modelleri: { id: mesh }
+        this.pendingMessage = null; // WebSocket henüz açılmadan lobi komutu verilirse bekletmek için
 
         this.lastSendTime = 0;
         this.sendRate = 30; // 30ms (saniyede ~33 paket)
@@ -22,12 +23,17 @@ export class NetworkManager {
     }
 
     connect() {
-        // PC'de 'localhost', telefonda '192.168.1.110' otomatik algılanır!
+        // PC'de 'localhost', telefonda '192.168.x.x' otomatik algılanır!
         const host = window.location.hostname;
         this.ws = new WebSocket(`ws://${host}:8000/ws`);
 
         this.ws.onopen = () => {
             console.log('🌐 Multiplayer sunucusuna bağlandı!');
+            if (this.pendingMessage) {
+                const payload = this.pendingMessage;
+                this.pendingMessage = null;
+                this.ws.send(JSON.stringify(payload));
+            }
         };
 
         // Sunucudan gelen mesajları dinle:
@@ -36,14 +42,112 @@ export class NetworkManager {
 
             if (msg.type === 'init') {
                 this.myId = msg.id;
-                // Odada bizden önce var olan diğer oyuncuları sahneye ekle:
+                this.onLobbyChange?.({ myId: msg.id });
+            } else if (msg.type === 'room_error') {
+                this.onLobbyChange?.({ error: msg.message, event: 'room_error' });
+            } else if (msg.type === 'room_joined') {
+                Object.keys(this.remotePlayers).forEach((id) => this.removeRemotePlayer(id));
+                this.applyLocalSpawn(msg.player);
+                this.syncRoomPlayers(msg.players);
+
+                this.onStatsChange?.({
+                    hp: msg.player.hp,
+                    kills: msg.player.kills,
+                    deaths: msg.player.deaths,
+                    isDead: false,
+                    damaged: false
+                });
+
+                this.onLobbyChange?.({
+                    myId: this.myId,
+                    roomId: msg.roomId,
+                    roomName: msg.roomName,
+                    hostId: msg.hostId,
+                    started: msg.started,
+                    players: msg.players,
+                    myTeam: msg.player.team,
+                    error: null,
+                    event: 'room_joined'
+                });
+            } else if (msg.type === 'room_update') {
+                this.syncRoomPlayers(msg.players);
+                this.onLobbyChange?.({
+                    myId: this.myId,
+                    roomId: msg.roomId,
+                    roomName: msg.roomName,
+                    hostId: msg.hostId,
+                    started: msg.started,
+                    players: msg.players,
+                    myTeam: msg.players[this.myId]?.team,
+                    error: null,
+                    event: 'room_update'
+                });
+            } else if (msg.type === 'team_switched') {
+                if (msg.player.id === this.myId) {
+                    this.applyLocalSpawn(msg.player);
+                } else {
+                    const mesh = this.remotePlayers[msg.player.id];
+                    if (mesh) {
+                        const teamColor = msg.player.team === 'blue' ? 0x2468ac : 0xe63946;
+                        mesh.userData.teamColor = teamColor;
+                        mesh.material.color.setHex(teamColor);
+                        mesh.position.set(msg.player.x, msg.player.y, msg.player.z);
+                        mesh.userData.targetPos?.set(msg.player.x, msg.player.y, msg.player.z);
+                        mesh.userData.targetRotY = msg.player.rotY || 0;
+                    }
+                }
+            } else if (msg.type === 'game_started') {
+                this.syncRoomPlayers(msg.players);
+
+                // Tüm rakipleri başlangıç köşelerine ışınla ve görünür yap
                 Object.values(msg.players).forEach((p) => {
                     if (p.id !== this.myId) {
-                        this.addRemotePlayer(p);
+                        const mesh = this.remotePlayers[p.id];
+                        if (mesh) {
+                            mesh.position.set(p.x, p.y, p.z);
+                            mesh.userData.targetPos?.set(p.x, p.y, p.z);
+                            mesh.userData.targetRotY = p.rotY || 0;
+                            mesh.visible = true;
+                        }
                     }
                 });
+
+                const me = msg.players[this.myId];
+                if (me) {
+                    this.applyLocalSpawn(me);
+                }
+
+                if (this.weaponSystem) {
+                    this.weaponSystem.ammo = this.weaponSystem.maxAmmo;
+                    this.weaponSystem.reserveAmmo = 90;
+                    this.weaponSystem.isReloading = false;
+                    this.weaponSystem.gun.rotation.x = 0;
+                    this.weaponSystem.onAmmoChange?.(30, 90, false);
+                }
+
+                this.onStatsChange?.({
+                    hp: 100,
+                    kills: 0,
+                    deaths: 0,
+                    isDead: false,
+                    damaged: false
+                });
+
+                this.onLobbyChange?.({
+                    myId: this.myId,
+                    roomId: msg.roomId,
+                    roomName: msg.roomName,
+                    hostId: msg.hostId,
+                    started: true,
+                    players: msg.players,
+                    myTeam: me?.team,
+                    error: null,
+                    event: 'game_started'
+                });
             } else if (msg.type === 'player_joined') {
-                this.addRemotePlayer(msg.player);
+                if (msg.player.id !== this.myId) {
+                    this.addRemotePlayer(msg.player);
+                }
             } else if (msg.type === 'player_moved') {
                 this.updateRemotePlayer(msg.player);
             } else if (msg.type === 'player_left') {
@@ -59,7 +163,7 @@ export class NetworkManager {
                     const mesh = this.remotePlayers[msg.targetId];
                     if (mesh) {
                         mesh.material.color.setHex(0xffffff);
-                        setTimeout(() => mesh.material.color.setHex(0xe63946), 120);
+                        setTimeout(() => mesh.material.color.setHex(mesh.userData.teamColor || 0xe63946), 120);
                     }
                 }
             } else if (msg.type === 'player_killed') {
@@ -88,6 +192,7 @@ export class NetworkManager {
                     // 3 saniye doldu -> Yeni köşede doğ, kontrolleri ve cephaneyi yenile!
                     this.player.position.set(msg.spawn.x, msg.spawn.y, msg.spawn.z);
                     this.camera.position.set(msg.spawn.x, msg.spawn.y + 0.7, msg.spawn.z);
+                    this.camera.rotation.set(0, msg.team === 'red' ? Math.PI : 0, 0);
                     this.playerController.velocityY = 0;
                     this.playerController.setEnabled(true);
 
@@ -112,17 +217,52 @@ export class NetworkManager {
         };
     }
 
-    // Odaya giren rakip oyuncuyu 3B sahnede oluşturur:
+    // Yerel oyuncuyu sunucudan gelen takım rengi ve başlangıç noktasına konumlandırır:
+    applyLocalSpawn(p) {
+        if (!p) return;
+        const teamColor = p.team === 'blue' ? 0x2468ac : 0xe63946;
+        this.player.material.color.setHex(teamColor);
+        this.player.position.set(p.x, p.y, p.z);
+        this.camera.position.set(p.x, p.y + 0.7, p.z);
+        this.camera.rotation.set(0, p.team === 'red' ? Math.PI : 0, 0);
+        this.playerController.velocityY = 0;
+        this.lastSentState = null;
+    }
+
+    // Odadaki oyuncu listesiyle sahnedeki 3B modelleri senkronize tutar:
+    syncRoomPlayers(playersMap = {}) {
+        Object.keys(this.remotePlayers).forEach((id) => {
+            if (!playersMap[id]) {
+                this.removeRemotePlayer(id);
+            }
+        });
+
+        Object.values(playersMap).forEach((p) => {
+            if (p.id === this.myId) return;
+            const existing = this.remotePlayers[p.id];
+            if (!existing) {
+                this.addRemotePlayer(p);
+            } else {
+                const teamColor = p.team === 'blue' ? 0x2468ac : 0xe63946;
+                existing.userData.teamColor = teamColor;
+                existing.material.color.setHex(teamColor);
+                existing.visible = p.hp > 0;
+            }
+        });
+    }
+
+    // Odaya giren diğer oyuncuyu takım renginde 3B sahnede oluşturur:
     addRemotePlayer(p) {
         if (this.remotePlayers[p.id]) return;
 
-        // Rakip gövdesi (Kırmızı-Pembe renk)
+        const teamColor = p.team === 'blue' ? 0x2468ac : 0xe63946;
         const geo = new THREE.BoxGeometry(0.8, 1.8, 0.8);
-        const mat = new THREE.MeshStandardMaterial({ color: 0xe63946 });
+        const mat = new THREE.MeshStandardMaterial({ color: teamColor });
         const mesh = new THREE.Mesh(geo, mat);
         mesh.position.set(p.x, p.y, p.z);
 
         mesh.userData.playerId = p.id;
+        mesh.userData.teamColor = teamColor;
 
         // Rakibin hangi yöne baktığını görmek için eline küçük bir silah kutusu ekleyelim:
         const gunGeo = new THREE.BoxGeometry(0.1, 0.12, 0.45);
@@ -155,9 +295,45 @@ export class NetworkManager {
         if (!mesh) return;
 
         this.scene.remove(mesh);
-        mesh.geometry.dispose();
-        mesh.material.dispose();
+        mesh.traverse((child) => {
+            if (child.isMesh) {
+                child.geometry.dispose();
+                child.material.dispose();
+            }
+        });
         delete this.remotePlayers[id];
+    }
+
+    sendSafe(payload) {
+        if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+            this.pendingMessage = payload;
+            return;
+        }
+        this.ws.send(JSON.stringify(payload));
+    }
+
+    createRoom(roomName, nickname) {
+        this.sendSafe({ type: 'create_room', roomName, nickname });
+    }
+
+    joinRoom(roomId, nickname) {
+        this.sendSafe({ type: 'join_room', roomId, nickname });
+    }
+
+    switchTeam(team) {
+        this.sendSafe({ type: 'switch_team', team });
+    }
+
+    startGame() {
+        this.sendSafe({ type: 'start_game' });
+    }
+
+    leaveRoom() {
+        Object.keys(this.remotePlayers).forEach((id) => this.removeRemotePlayer(id));
+        this.lastSentState = null;
+        if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+            this.ws.send(JSON.stringify({ type: 'leave_room' }));
+        }
     }
 
     sendShoot(start, end, normal) {
@@ -175,7 +351,7 @@ export class NetworkManager {
         this.ws.send(JSON.stringify({ type: 'hit', targetId }));
     }
 
-    // Her 50ms'de bir kendi konumumuzu Python sunucusuna gönderir:
+    // Her 30ms'de bir kendi konumumuzu Python sunucusuna gönderir:
     update(delta = 0.016) {
         // 1. DİĞER OYUNCULARI HER KAREDE (60/120 FPS) HEDEF KONUMA YUMUŞAKÇA KAYDIR (Lerp):
         const lerpFactor = Math.min(1, 18 * delta);

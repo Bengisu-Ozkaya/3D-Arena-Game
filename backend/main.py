@@ -1,48 +1,121 @@
+import asyncio
 import json
+import random
 import uuid
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-import random
-import asyncio
 
-# Haritadaki güvenli doğma noktaları (Siperlerle çakışmaz)
-SPAWN_POINTS = [
-    (-22, 0.9, -22), (22, 0.9, -22),
-    (-22, 0.9, 22),  (22, 0.9, 22),
-    (0, 0.9, 25),    (0, 0.9, -25),
-]
+# Haritadaki takım doğma noktaları (Kırmızı kuzeyde, Mavi güneyde)
+TEAM_SPAWNS = {
+    "red": [(-22, 0.9, -22), (22, 0.9, -22), (0, 0.9, -25)],
+    "blue": [(-22, 0.9, 22), (22, 0.9, 22), (0, 0.9, 25)],
+}
 
+ROOM_ID_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 app = FastAPI()
 
-# Aktif WebSocket bağlantılarını ve oyuncu verilerini tutan sözlükler (Dictionary)
+# Aktif WebSocket bağlantıları, oyuncular ve lobi odaları
 connections: dict[str, WebSocket] = {}
 players: dict[str, dict] = {}
+rooms: dict[str, dict] = {}
 
 
-async def broadcast(message: dict, exclude_id: str | None = None):
-    """Odadaki tüm oyunculara (gönderen hariç) mesaj yayınlar."""
+def generate_room_id() -> str:
+    """0/O ve 1/I karışıklığı olmayan benzersiz 5 karakterlik Oda ID üretir."""
+    while True:
+        room_id = "".join(random.choices(ROOM_ID_CHARS, k=5))
+        if room_id not in rooms:
+            return room_id
+
+
+def get_room_payload(room_id: str) -> dict | None:
+    """Belirli bir odanın meta bilgilerini ve o odadaki oyuncuları döndürür."""
+    room = rooms.get(room_id)
+    if not room:
+        return None
+
+    room_players = {pid: pl for pid, pl in players.items() if pl.get("room") == room_id}
+    return {
+        "roomId": room["id"],
+        "roomName": room["name"],
+        "hostId": room["hostId"],
+        "started": room["started"],
+        "players": room_players,
+    }
+
+
+async def send_personal(websocket: WebSocket, message: dict):
+    """Tek bir oyuncuya güvenli şekilde JSON mesajı gönderir."""
+    try:
+        await websocket.send_text(json.dumps(message))
+    except Exception:
+        pass
+
+
+async def broadcast(message: dict, exclude_id: str | None = None, room: str | None = None):
+    """Sadece aynı odadaki (room) oyunculara mesaj yayınlar."""
     data = json.dumps(message)
     for pid, ws in list(connections.items()):
-        if pid != exclude_id:
+        if pid == exclude_id:
+            continue
+        if room is not None and players.get(pid, {}).get("room") != room:
+            continue
+        try:
             await ws.send_text(data)
+        except Exception:
+            pass
 
 
-async def respawn_player(player_id: str):
-    """3 saniye bekleyip oyuncuyu yeni bir köşede yeniden doğurur."""
+async def remove_player_from_room(player_id: str):
+    """Oyuncuyu bulunduğu odadan çıkarır, gerekirse kurucuyu devreder veya boş odayı siler."""
+    p = players.get(player_id)
+    old_room = p.get("room") if p else None
+    if not old_room:
+        return
+
+    p["room"] = None
+
+    # Odadaki diğer oyunculara ayrılma bildirimini gönder
+    await broadcast({"type": "player_left", "id": player_id}, room=old_room)
+
+    remaining = [pid for pid, pl in players.items() if pl.get("room") == old_room]
+    if not remaining:
+        # Odada kimse kalmadıysa bellekte çöp kalmaması için odayı temizle
+        rooms.pop(old_room, None)
+        return
+
+    room = rooms.get(old_room)
+    if not room:
+        return
+
+    # Oda kurucusu ayrıldıysa yetkiyi odadaki bir sonraki oyuncuya devret (Host Migration)
+    if room["hostId"] == player_id:
+        room["hostId"] = remaining[0]
+
+    payload = get_room_payload(old_room)
+    if payload:
+        await broadcast({"type": "room_update", **payload}, room=old_room)
+
+
+async def respawn_player(player_id: str, expected_room: str):
+    """3 saniye bekleyip oyuncuyu kendi takımının bölgesinde yeniden doğurur."""
     await asyncio.sleep(3)
-    if player_id not in players:
-        return  # Oyuncu 3 saniye içinde oyundan çıktıysa iptal et
+    p = players.get(player_id)
+    if not p or p.get("room") != expected_room or p["hp"] > 0:
+        return
 
-    new_spawn = random.choice(SPAWN_POINTS)
-    p = players[player_id]
+    team = p.get("team", "red")
+    new_spawn = random.choice(TEAM_SPAWNS.get(team, TEAM_SPAWNS["red"]))
     p["hp"] = 100
     p["x"], p["y"], p["z"] = new_spawn
+    p["rotY"] = 3.14159 if team == "red" else 0
 
     await broadcast({
         "type": "player_respawned",
         "id": player_id,
+        "team": team,
         "spawn": {"x": new_spawn[0], "y": new_spawn[1], "z": new_spawn[2]},
-    })
+    }, room=expected_room)
 
 
 @app.websocket("/ws")
@@ -52,41 +125,160 @@ async def websocket_endpoint(websocket: WebSocket):
     player_id = str(uuid.uuid4())[:8]
 
     connections[player_id] = websocket
-    spawn = random.choice(SPAWN_POINTS)
     players[player_id] = {
         "id": player_id,
-        "x": spawn[0],
-        "y": spawn[1],
-        "z": spawn[2],
+        "name": f"Oyuncu-{player_id[:4]}",
+        "room": None,
+        "team": "red",
+        "x": 0,
+        "y": 0.9,
+        "z": 25,
         "rotY": 0,
         "crouch": False,
         "hp": 100,
-         "kills": 0,
+        "kills": 0,
         "deaths": 0,
     }
 
-    # 2. Yeni giren oyuncuya kendi ID'sini ve odadaki mevcut oyuncuları gönder
-    await websocket.send_text(json.dumps({
+    # 2. Bağlanan oyuncuya kendi ID'sini gönder (henüz bir odada değil)
+    await send_personal(websocket, {
         "type": "init",
         "id": player_id,
-        "players": players,
-    }))
-
-    # 3. Odadaki diğer oyunculara "Yeni biri katıldı!" haberi gönder
-    await broadcast({
-        "type": "player_joined",
-        "player": players[player_id],
-    }, exclude_id=player_id)
+    })
 
     try:
-        # 4. Oyuncudan gelen hareket ve atış mesajlarını sürekli dinle
+        # 3. Oyuncudan gelen lobi, hareket ve çatışma mesajlarını dinle
         while True:
             raw_data = await websocket.receive_text()
             msg = json.loads(raw_data)
+            msg_type = msg.get("type")
 
-            if msg["type"] == "move":
-                # Oyuncunun konumunu güncelle ve diğerlerine yayınla
+            if msg_type == "create_room":
+                await remove_player_from_room(player_id)
+
                 p = players[player_id]
+                nickname = (msg.get("nickname") or "").strip()[:16] or f"Oyuncu-{player_id[:4]}"
+                room_name = (msg.get("roomName") or "").strip()[:24] or f"{nickname} Odası"
+                room_id = generate_room_id()
+
+                rooms[room_id] = {
+                    "id": room_id,
+                    "name": room_name,
+                    "hostId": player_id,
+                    "started": False,
+                }
+
+                spawn = random.choice(TEAM_SPAWNS["red"])
+                p["name"] = nickname
+                p["room"] = room_id
+                p["team"] = "red"
+                p["hp"] = 100
+                p["kills"] = 0
+                p["deaths"] = 0
+                p["x"], p["y"], p["z"] = spawn
+                p["rotY"] = 3.14159
+
+                payload = get_room_payload(room_id)
+                await send_personal(websocket, {
+                    "type": "room_joined",
+                    "id": player_id,
+                    "player": p,
+                    **payload,
+                })
+
+            elif msg_type == "join_room":
+                room_id = (msg.get("roomId") or "").strip().upper()
+                if room_id not in rooms:
+                    await send_personal(websocket, {
+                        "type": "room_error",
+                        "message": "Girdiğin Oda ID ile aktif bir oda bulunamadı!",
+                    })
+                    continue
+
+                await remove_player_from_room(player_id)
+
+                p = players[player_id]
+                nickname = (msg.get("nickname") or "").strip()[:16] or f"Oyuncu-{player_id[:4]}"
+
+                # Takım sayılarını dengede tutmak için az olan takıma ata
+                room_members = [pl for pl in players.values() if pl.get("room") == room_id]
+                red_count = sum(1 for pl in room_members if pl["team"] == "red")
+                blue_count = sum(1 for pl in room_members if pl["team"] == "blue")
+                assigned_team = "blue" if red_count > blue_count else "red"
+
+                spawn = random.choice(TEAM_SPAWNS[assigned_team])
+                p["name"] = nickname
+                p["room"] = room_id
+                p["team"] = assigned_team
+                p["hp"] = 100
+                p["kills"] = 0
+                p["deaths"] = 0
+                p["x"], p["y"], p["z"] = spawn
+                p["rotY"] = 3.14159 if assigned_team == "red" else 0
+
+                payload = get_room_payload(room_id)
+                await send_personal(websocket, {
+                    "type": "room_joined",
+                    "id": player_id,
+                    "player": p,
+                    **payload,
+                })
+
+                # Odadaki diğer oyunculara hem 3B model hem lobi listesi güncellemesi gönder
+                await broadcast({"type": "player_joined", "player": p}, exclude_id=player_id, room=room_id)
+                await broadcast({"type": "room_update", **payload}, exclude_id=player_id, room=room_id)
+
+            elif msg_type == "switch_team":
+                p = players[player_id]
+                room_id = p.get("room")
+                new_team = msg.get("team")
+                if not room_id or room_id not in rooms or new_team not in ("red", "blue"):
+                    continue
+                if p["team"] == new_team:
+                    continue
+
+                spawn = random.choice(TEAM_SPAWNS[new_team])
+                p["team"] = new_team
+                p["hp"] = 100
+                p["x"], p["y"], p["z"] = spawn
+                p["rotY"] = 3.14159 if new_team == "red" else 0
+
+                await broadcast({"type": "team_switched", "player": p}, room=room_id)
+                payload = get_room_payload(room_id)
+                if payload:
+                    await broadcast({"type": "room_update", **payload}, room=room_id)
+
+            elif msg_type == "start_game":
+                p = players[player_id]
+                room_id = p.get("room")
+                room = rooms.get(room_id)
+                # Sadece oda kurucusu (hostId) maçı başlatabilir!
+                if not room or room["hostId"] != player_id:
+                    continue
+
+                room["started"] = True
+                for pl in players.values():
+                    if pl.get("room") == room_id:
+                        pl["hp"] = 100
+                        pl["kills"] = 0
+                        pl["deaths"] = 0
+                        spawn = random.choice(TEAM_SPAWNS[pl["team"]])
+                        pl["x"], pl["y"], pl["z"] = spawn
+                        pl["rotY"] = 3.14159 if pl["team"] == "red" else 0
+
+                payload = get_room_payload(room_id)
+                if payload:
+                    await broadcast({"type": "game_started", **payload}, room=room_id)
+
+            elif msg_type == "leave_room":
+                await remove_player_from_room(player_id)
+
+            elif msg_type == "move":
+                p = players[player_id]
+                room_id = p.get("room")
+                if not room_id:
+                    continue
+
                 p["x"] = msg["x"]
                 p["y"] = msg["y"]
                 p["z"] = msg["z"]
@@ -96,41 +288,53 @@ async def websocket_endpoint(websocket: WebSocket):
                 await broadcast({
                     "type": "player_moved",
                     "player": p,
-                }, exclude_id=player_id)
+                }, exclude_id=player_id, room=room_id)
 
-            elif msg["type"] == "shoot":
-                # Bir oyuncu ateş ettiğinde lazerin başlangıç ve bitiş noktasını diğerlerine yayınla!
+            elif msg_type == "shoot":
+                room_id = players[player_id].get("room")
+                if not room_id:
+                    continue
+
                 await broadcast({
                     "type": "player_shot",
                     "id": player_id,
                     "start": msg["start"],
                     "end": msg["end"],
                     "normal": msg.get("normal"),
-                }, exclude_id=player_id)
-            
-            elif msg["type"] == "hit":
+                }, exclude_id=player_id, room=room_id)
+
+            elif msg_type == "hit":
                 target_id = msg.get("targetId")
                 target = players.get(target_id)
+                attacker = players[player_id]
+                room_id = attacker.get("room")
+                room = rooms.get(room_id)
+
+                if not room or not room["started"]:
+                    continue
                 if not target or target["hp"] <= 0:
                     continue
+                if target.get("room") != room_id or target["team"] == attacker["team"]:
+                    continue  # Aynı takımdaki arkadaşına (Friendly Fire) hasar verme!
 
                 # Her mermi 25 hasar vurur (4 mermide ölür)
                 target["hp"] -= 25
 
                 if target["hp"] <= 0:
                     target["hp"] = 0
-                    players[player_id]["kills"] += 1
+                    attacker["kills"] += 1
                     target["deaths"] += 1
 
+                    room_players = {pid: pl for pid, pl in players.items() if pl.get("room") == room_id}
                     await broadcast({
                         "type": "player_killed",
                         "killerId": player_id,
                         "victimId": target_id,
-                        "players": players,
-                    })
+                        "players": room_players,
+                    }, room=room_id)
 
                     # Diğer oyuncuları dondurmadan arka planda 3 saniyelik respawn başlat!
-                    asyncio.create_task(respawn_player(target_id))
+                    asyncio.create_task(respawn_player(target_id, room_id))
                 else:
                     # Sadece hasar aldı (henüz ölmedi)
                     await broadcast({
@@ -138,16 +342,9 @@ async def websocket_endpoint(websocket: WebSocket):
                         "targetId": target_id,
                         "attackerId": player_id,
                         "hp": target["hp"],
-                    })
-
-   
-    
+                    }, room=room_id)
 
     except WebSocketDisconnect:
-        # 5. Oyuncu çıkarsa listeden sil ve diğerlerine haber ver
         connections.pop(player_id, None)
+        await remove_player_from_room(player_id)
         players.pop(player_id, None)
-        await broadcast({
-            "type": "player_left",
-            "id": player_id,
-        })

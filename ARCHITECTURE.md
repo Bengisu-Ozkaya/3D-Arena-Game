@@ -17,6 +17,8 @@ Bu dokümantasyon, projenin modüler yapısını, veri akışını, fizik/çatı
 Oyun motoru mantığı ile React UI bileşenlerini birbirinden izole etmek için **ayrık sorumluluk (Separation of Concerns)** prensibi uygulanmıştır:
 
 ```text
+backend/
+└── main.py                     # FastAPI WebSocket sunucusu: oda/lobi yönetimi, takım dengesi, hasar/skor ve 3sn respawn.
 src/
 ├── game/
 │   ├── world/
@@ -24,9 +26,11 @@ src/
 │   ├── controls/
 │   │   ├── PlayerController.js # Hibrit Kontrol & Fizik Merkezi: WASD/Joystick, Yerçekimi, Zıplama, Çömelme ve Çarpışma.
 │   │   └── VirtualJoystick.js  # Mobil ekran için saf JavaScript analog dokunmatik joystick modülü.
-│   └── combat/
-│       └── WeaponSystem.js     # Raycasting ateş sistemi, 3B silah modeli, mermi izi, mermi delikleri ve 30/90 cephane yönetimi.
-├── App.jsx                     # Three.js döngüsünü (Clock/ResizeObserver) ve HUD arayüzünü (Crosshair, Cephane, Mobil Tuşlar) yönetir.
+│   ├── combat/
+│   │   └── WeaponSystem.js     # Raycasting ateş sistemi, 3B silah modeli, mermi izi, mermi delikleri ve 30/90 cephane yönetimi.
+│   └── network/
+│       └── NetworkManager.js   # WebSocket istemcisi: Lobi/Takım komutları, Entity Interpolation (Lerp) ve Delta Filtering.
+├── App.jsx                     # Three.js döngüsü, 4 aşamalı Lobi/Takım arayüzü ve oyun içi HUD yönetimi.
 ├── index.css                   # Tam ekran kilidi, dokunmatik zoom ve sayfa esnemesi (overscroll) engelleme kuralları.
 ARCHITECTURE.md                 # Haftalık teknik dokümantasyon ve mimari analiz dosyası.
 ```
@@ -124,9 +128,36 @@ flowchart TD
 | **2. Hafta: Raycast, Siper Engeli & Delikler** | Masaüstü & Mobil | Hedef vurma/ışınlama, siperin mermiyi kesmesi ve duvarda iz | Kırmızı lazer, 30 limitli delik ve dinamik collider çalıştı | **BAŞARILI** |
 | **2. Hafta: Taramalı Ateş & `30/90` Cephane** | Masaüstü (`R`) & Mobil HUD | Basılı tutarak tarama ve eksik mermi kadar yedekten doldurma | `30/90` -> `30/60` cephane matematiği doğrulandı | **BAŞARILI** |
 | **2. Hafta: Mobil Yatay Nişangah & Zoom Kilidi** | Android Yatay Ekran | Merminin tam nişangaha gitmesi ve çift basmada zoom olmaması | Piksel hassasiyetinde nişan ve kilit doğrulandı | **BAŞARILI** |
+| **3. Hafta: Lobi, Oda ID & Host Başlatma** | Çoklu Tarayıcı & Mobil | Oda kurup ID üretme, takıma katılma ve kurucu onayıyla eşzamanlı maç başlatma | Oda izolasyonu, takım listesi ve Host Yetkisi doğrulandı | **BAŞARILI** |
+| **3. Hafta: Gerçek Zamanlı PvP, Takım & Respawn** | 2 PC + 1 Mobil (LAN) | Entity Interpolation, Friendly Fire engeli, Kill/Death sayacı ve 3sn respawn | Takım renkleri, akıcı hareket ve 3sn yeniden doğma doğrulandı | **BAŞARILI** |
 
 ---
 
-## 7. 3. Hafta Hazırlığı (Next Steps)
-* **Python (FastAPI) WebSocket Sunucusu:** Oyuncuların gerçek zamanlı konum (`x, y, z`), bakış açısı (`yaw`), çömelme durumu (`isCrouching`) ve atış paketlerini yayınlayan düşük gecikmeli backend.
-* **Çok Oyunculu (Multiplayer) Senkronizasyon:** Odaya bağlanan diğer oyuncuların arenada mavi/kırmızı karakter modelleri olarak canlandırılması, can (`HP`) ve skor tablosu.
+## 7. 3. Hafta Mimarisi: Çok Oyunculu WebSocket Sunucusu, Lobi ve Takım Çatışması
+
+### 7.1. Sunucu Yetkili Oda ve Lobi Sistemi (`backend/main.py`)
+* **Oda Durumu (`rooms` Sözlüğü) ve Kurucu Yetkisi (`hostId`):**
+  * `create_room`: Oyuncu adını ve oda adını alır, karışıklığı önleyen (`0/O`, `1/I` hariç) 5 haneli benzersiz bir `roomId` üretir ve kuran kişiyi `hostId` atar.
+  * `join_room`: Yalnızca geçerli bir `roomId` varsa odaya alır (aksi hâlde `room_error` döner) ve takım dengesini korumak için az sayıda oyuncusu olan takıma otomatik yerleştirir.
+  * `switch_team` & `start_game`: Bekleme odasında takımlar arası geçiş yapılabilir; maçı başlatma yetkisi sunucu tarafında (`room["hostId"] == player_id`) yalnızca kurucuya verilir. Kurucu bağlantıyı keserse yetki otomatik olarak odadaki sıradaki oyuncuya geçer (**Host Migration**), odada kimse kalmazsa oda silinir (**Garbage Collection**).
+* **Sunucu Yetkili Çatışma & Takım Koruması:**
+  * `hit` paketinde hedef ve saldırgan aynı odada mı ve **farklı takımlarda mı** (`target["team"] != attacker["team"]`) kontrol edilir; takım arkadaşına hasar (**Friendly Fire**) sunucu tarafından engellenir.
+  * Can `0`'a düştüğünde `asyncio.create_task(respawn_player(...))` ile sunucuyu dondurmadan arka planda `3` saniyelik geri sayım başlatılır ve süre sonunda oyuncu kendi takımının doğma bölgesinde (`TEAM_SPAWNS`) `100 HP` ile canlanır.
+
+### 7.2. İstemci Ağ Katmanı ve Optimizasyonlar (`NetworkManager.js`)
+* **Dinamik Yerel Ağ Keşfi:** Sabit `localhost` yerine `window.location.hostname` kullanılarak telefon ve diğer bilgisayarların aynı Wi-Fi üzerinden `8000` portundaki WebSocket sunucusuna otomatik bağlanması sağlandı.
+* **Entity Interpolation (`Lerp`):** Sunucudan `30ms` aralıklarla gelen pozisyon güncellemeleri doğrudan ışınlama yerine her karede `mesh.position.lerp(targetPos, Math.min(1, 18 * delta))` ile yumuşatılarak `60/120 FPS` akıcılığı elde edildi.
+* **Delta Filtering (`lastSentState`):** Karakter hareket etmediğinde ve dönmediğinde ağa boşuna `move` paketi gönderilmez; böylece bant genişliği ve sunucu yükü minimize edilir.
+* **Takım Renkleri ve Vuruş Geri Bildirimi:** Kırmızı (`0xe63946`) ve Mavi (`0x2468ac`) takım modelleri vuruş anında `120ms` beyaza parlar ve ardından `mesh.userData.teamColor` üzerinden kendi takım rengine geri döner.
+
+### 7.3. 4 Aşamalı Lobi Akışı (`App.jsx`)
+
+```mermaid
+flowchart LR
+    A["1. Ana Menü (Nickname + Seçim)"] -->|"Oda Kur"| B["2. Oda Adı Belirle -> ID Üret"]
+    A -->|"Odaya Katıl"| C["3. Oda ID Gir"]
+    B --> D["4. Bekleme Odası (Sol: Kırmızı | Sağ: Mavi)"]
+    C -->|"Geçerli Oda ID"| D
+    D -->|"Takım Değiştir (switch_team)"| D
+    D -->|"Kurucu: Oyunu Başlat (game_started)"| E["3B Arena Maçı (Eşzamanlı Başlangıç)"]
+```
