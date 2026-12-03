@@ -1,0 +1,487 @@
+const inputStyle = {
+  width: '100%',
+  padding: '10px 12px',
+  borderRadius: '8px',
+  border: '1px solid rgba(255,255,255,0.25)',
+  backgroundColor: 'rgba(255,255,255,0.08)',
+  color: '#fff',
+  fontSize: '15px',
+  outline: 'none',
+  userSelect: 'text',
+  WebkitUserSelect: 'text',
+  touchAction: 'manipulation'
+}
+
+const backButtonStyle = {
+  padding: '10px 14px',
+  borderRadius: '8px',
+  border: '1px solid rgba(255,255,255,0.25)',
+  backgroundColor: 'rgba(255,255,255,0.1)',
+  color: '#fff',
+  fontWeight: 'bold',
+  cursor: 'pointer'
+}
+
+function TeamColumn({ title, players, isActiveTeam, theme, myId, hostId, activeLabel, switchLabel, onSwitch }) {
+  return (
+    <div
+      style={{
+        padding: '10px',
+        borderRadius: '10px',
+        backgroundColor: theme.bg,
+        border: isActiveTeam ? `2px solid ${theme.activeBorder}` : `1px solid ${theme.idleBorder}`,
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'space-between',
+        minHeight: '130px'
+      }}
+    >
+      <div>
+        <div style={{ fontSize: '13px', fontWeight: 'bold', color: theme.titleColor, marginBottom: '8px', textAlign: 'center' }}>
+          {title} ({players.length})
+        </div>
+        {players.length === 0 ? (
+          <div style={{ fontSize: '12px', opacity: 0.5, textAlign: 'center', padding: '10px 0' }}>
+            Oyuncu yok
+          </div>
+        ) : (
+          players.map((p) => (
+            <div
+              key={p.id}
+              style={{
+                padding: '5px 7px',
+                marginBottom: '4px',
+                borderRadius: '5px',
+                backgroundColor: p.id === myId ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.28)',
+                fontSize: '13px',
+                fontWeight: p.id === myId ? 'bold' : 'normal',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap'
+              }}
+            >
+              {p.id === hostId ? '👑 ' : ''}
+              {p.name}
+              {p.id === myId ? ' (Sen)' : ''}
+            </div>
+          ))
+        )}
+      </div>
+
+      <button
+        onClick={onSwitch}
+        disabled={isActiveTeam}
+        style={{
+          marginTop: '8px',
+          width: '100%',
+          padding: '7px',
+          borderRadius: '6px',
+          border: 'none',
+          backgroundColor: isActiveTeam ? theme.disabledBtn : theme.btnColor,
+          color: '#fff',
+          fontSize: '12px',
+          fontWeight: 'bold',
+          cursor: isActiveTeam ? 'default' : 'pointer'
+        }}
+      >
+        {isActiveTeam ? activeLabel : switchLabel}
+      </button>
+    </div>
+  )
+}
+
+const TARGET_SCORE_OPTIONS = [
+  { value: 5, label: '⚡ 5 (Test)' },
+  { value: 50, label: '50' },
+  { value: 100, label: '100' },
+  { value: 150, label: '150' },
+  { value: 200, label: '200' },
+  { value: 250, label: '250' }
+]
+
+export function LobbyModal({
+  lobbyStep,
+  setLobbyStep,
+  nickname,
+  setNickname,
+  roomNameInput,
+  setRoomNameInput,
+  targetScoreInput,
+  setTargetScoreInput,
+  roomIdInput,
+  setRoomIdInput,
+  lobbyError,
+  setLobbyError,
+  copiedId,
+  roomInfo,
+  onCreateRoom,
+  onJoinRoom,
+  onLeaveRoom,
+  onCopyRoomId,
+  onSwitchTeam,
+  onStartGame
+}) {
+  const roomPlayersList = Object.values(roomInfo.players || {})
+  const redPlayers = roomPlayersList.filter((p) => p.team === 'red')
+  const bluePlayers = roomPlayersList.filter((p) => p.team === 'blue')
+  const isHost = Boolean(roomInfo.myId && roomInfo.hostId === roomInfo.myId)
+
+  const goMenu = () => {
+    setLobbyError('')
+    setLobbyStep('menu')
+  }
+
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        top: '50%',
+        left: '50%',
+        transform: 'translate(-50%, -50%)',
+        zIndex: 35,
+        width: '92%',
+        maxWidth: lobbyStep === 'lobby' ? '500px' : '350px',
+        maxHeight: '92vh',
+        overflowY: 'auto',
+        touchAction: 'pan-y',
+        padding: '18px 20px',
+        backgroundColor: 'rgba(16, 18, 26, 0.93)',
+        border: '1px solid rgba(255, 255, 255, 0.18)',
+        borderRadius: '14px',
+        backdropFilter: 'blur(10px)',
+        color: '#fff',
+        fontFamily: 'sans-serif',
+        boxShadow: '0 14px 36px rgba(0, 0, 0, 0.65)'
+      }}
+    >
+      {/* 1. ADIM: ANA MENÜ (Oyuncu Adı + Oda Kur / Odaya Katıl) */}
+      {lobbyStep === 'menu' && (
+        <div>
+          <div style={{ fontSize: '20px', fontWeight: 'bold', textAlign: 'center', marginBottom: '14px' }}>
+            ⚔️ SAVAŞ ALANI ⚔️
+          </div>
+
+          <label style={{ display: 'block', fontSize: '12px', opacity: 0.75, marginBottom: '6px' }}>
+
+          </label>
+
+          <label style={{ display: 'block', fontSize: '12px', opacity: 0.75, marginBottom: '6px' }}>
+            Oynamaya Başlamadan Önce:
+          </label>
+          <input
+            type="text"
+            value={nickname}
+            maxLength={16}
+            placeholder="Adınızı Giriniz"
+            onChange={(e) => setNickname(e.target.value)}
+            onKeyDown={(e) => e.stopPropagation()}
+            style={{ ...inputStyle, marginBottom: '14px' }}
+          />
+
+          <div style={{ display: 'flex', gap: '10px' }}>
+            <button
+              onClick={() => {
+                setLobbyError('')
+                setLobbyStep('create')
+              }}
+              style={{
+                flex: 1,
+                padding: '12px 10px',
+                borderRadius: '8px',
+                border: 'none',
+                backgroundColor: '#00e676',
+                color: '#111',
+                fontSize: '15px',
+                fontWeight: 'bold',
+                cursor: 'pointer'
+              }}
+            >
+              🏠 Oda Kur
+            </button>
+            <button
+              onClick={() => {
+                setLobbyError('')
+                setLobbyStep('join')
+              }}
+              style={{
+                flex: 1,
+                padding: '12px 10px',
+                borderRadius: '8px',
+                border: '1px solid rgba(255,255,255,0.28)',
+                backgroundColor: '#2468ac',
+                color: '#fff',
+                fontSize: '15px',
+                fontWeight: 'bold',
+                cursor: 'pointer'
+              }}
+            >
+              🔑 Odaya Katıl
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 2. ADIM: ODA KURMA EKRANI */}
+      {lobbyStep === 'create' && (
+        <div>
+          <div style={{ fontSize: '18px', fontWeight: 'bold', textAlign: 'center', marginBottom: '14px' }}>
+            🏠 ODA KUR
+          </div>
+
+          <label style={{ display: 'block', fontSize: '12px', opacity: 0.75, marginBottom: '6px' }}>
+            ODA ADI
+          </label>
+          <input
+            type="text"
+            value={roomNameInput}
+            maxLength={24}
+            placeholder="Örn: MEYDAN SAVAŞI"
+            onChange={(e) => setRoomNameInput(e.target.value)}
+            onKeyDown={(e) => {
+              e.stopPropagation()
+              if (e.key === 'Enter') onCreateRoom()
+            }}
+            style={{ ...inputStyle, marginBottom: '12px' }}
+          />
+
+          <label style={{ display: 'block', fontSize: '12px', opacity: 0.75, marginBottom: '6px' }}>
+            🎯 HEDEF ÖLDÜRME SAYISI
+          </label>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px', marginBottom: '12px' }}>
+            {TARGET_SCORE_OPTIONS.map((opt) => {
+              const selected = targetScoreInput === opt.value
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setTargetScoreInput(opt.value)}
+                  style={{
+                    padding: '8px 6px',
+                    borderRadius: '7px',
+                    border: selected ? '2px solid #00e676' : '1px solid rgba(255,255,255,0.2)',
+                    backgroundColor: selected ? 'rgba(0, 230, 118, 0.2)' : 'rgba(255,255,255,0.06)',
+                    color: selected ? '#00ff88' : '#fff',
+                    fontSize: '13px',
+                    fontWeight: 'bold',
+                    cursor: 'pointer'
+                  }}
+                >
+                  {opt.label}
+                </button>
+              )
+            })}
+          </div>
+
+          {lobbyError && (
+            <div style={{ color: '#ff6b6b', fontSize: '13px', marginBottom: '10px', textAlign: 'center' }}>
+              {lobbyError}
+            </div>
+          )}
+
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <button onClick={goMenu} style={backButtonStyle}>
+              ⬅ Geri
+            </button>
+            <button
+              onClick={onCreateRoom}
+              style={{
+                flex: 1,
+                padding: '10px 14px',
+                borderRadius: '8px',
+                border: 'none',
+                backgroundColor: '#00e676',
+                color: '#111',
+                fontSize: '15px',
+                fontWeight: 'bold',
+                cursor: 'pointer'
+              }}
+            >
+              ✨ Oda Kur
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 3. ADIM: ODAYA KATILMA EKRANI */}
+      {lobbyStep === 'join' && (
+        <div>
+          <div style={{ fontSize: '18px', fontWeight: 'bold', textAlign: 'center', marginBottom: '14px' }}>
+            🔑 ODAYA KATIL
+          </div>
+
+          <label style={{ display: 'block', fontSize: '12px', opacity: 0.75, marginBottom: '6px' }}>
+            ODA ID
+          </label>
+          <input
+            type="text"
+            value={roomIdInput}
+            maxLength={8}
+            placeholder="Örn: K7P2M"
+            onChange={(e) => setRoomIdInput(e.target.value.toUpperCase())}
+            onKeyDown={(e) => {
+              e.stopPropagation()
+              if (e.key === 'Enter') onJoinRoom()
+            }}
+            style={{ ...inputStyle, fontFamily: 'monospace', letterSpacing: '2px', fontWeight: 'bold', marginBottom: '12px' }}
+          />
+
+          {lobbyError && (
+            <div style={{ color: '#ff6b6b', fontSize: '13px', marginBottom: '10px', textAlign: 'center' }}>
+              {lobbyError}
+            </div>
+          )}
+
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <button onClick={goMenu} style={backButtonStyle}>
+              ⬅ Geri
+            </button>
+            <button
+              onClick={onJoinRoom}
+              style={{
+                flex: 1,
+                padding: '10px 14px',
+                borderRadius: '8px',
+                border: 'none',
+                backgroundColor: '#2468ac',
+                color: '#fff',
+                fontSize: '15px',
+                fontWeight: 'bold',
+                cursor: 'pointer'
+              }}
+            >
+              🚪 Odaya Katıl
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 4. ADIM: BEKLEME ODASI (Sol: Kırmızı Takım | Sağ: Mavi Takım) */}
+      {lobbyStep === 'lobby' && (
+        <div>
+          {/* Oda Başlığı, Hedef Skor ve Paylaşılabilir Oda ID */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '12px', flexWrap: 'wrap' }}>
+            <div>
+              <div style={{ fontSize: '16px', fontWeight: 'bold' }}>
+                🏠 {roomInfo.roomName}
+              </div>
+              <div style={{ fontSize: '12px', color: '#ffd43b', fontWeight: 'bold', marginTop: '2px' }}>
+                🎯 Hedef Skor: {roomInfo.targetScore}
+              </div>
+            </div>
+            <button
+              onClick={onCopyRoomId}
+              title="Oda ID'sini Kopyala"
+              style={{
+                padding: '5px 10px',
+                borderRadius: '6px',
+                border: '1px solid rgba(255,255,255,0.28)',
+                backgroundColor: 'rgba(255,255,255,0.1)',
+                color: '#00ff88',
+                fontFamily: 'monospace',
+                fontSize: '14px',
+                fontWeight: 'bold',
+                cursor: 'pointer'
+              }}
+            >
+              ODA ID: {roomInfo.roomId} {copiedId ? '✓' : '📋'}
+            </button>
+          </div>
+
+          {/* İki Sütunlu Takım Listesi: Sol = Kırmızı, Sağ = Mavi */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '14px' }}>
+            <TeamColumn
+              title="🔴 KIRMIZI TAKIM"
+              players={redPlayers}
+              isActiveTeam={roomInfo.myTeam === 'red'}
+              myId={roomInfo.myId}
+              hostId={roomInfo.hostId}
+              activeLabel="✓ Kırmızıdasın"
+              switchLabel="Kırmızıya Geç"
+              onSwitch={() => onSwitchTeam('red')}
+              theme={{
+                bg: 'rgba(230, 57, 70, 0.14)',
+                activeBorder: '#ff6b6b',
+                idleBorder: 'rgba(230, 57, 70, 0.45)',
+                titleColor: '#ff8787',
+                btnColor: '#e63946',
+                disabledBtn: 'rgba(230, 57, 70, 0.4)'
+              }}
+            />
+
+            <TeamColumn
+              title="🔵 MAVİ TAKIM"
+              players={bluePlayers}
+              isActiveTeam={roomInfo.myTeam === 'blue'}
+              myId={roomInfo.myId}
+              hostId={roomInfo.hostId}
+              activeLabel="✓ Mavidesin"
+              switchLabel="Maviye Geç"
+              onSwitch={() => onSwitchTeam('blue')}
+              theme={{
+                bg: 'rgba(36, 104, 172, 0.18)',
+                activeBorder: '#74c0fc',
+                idleBorder: 'rgba(36, 104, 172, 0.5)',
+                titleColor: '#74c0fc',
+                btnColor: '#2468ac',
+                disabledBtn: 'rgba(36, 104, 172, 0.4)'
+              }}
+            />
+          </div>
+
+          {/* Alt Aksiyon Satırı: Odadan Ayrıl + Kurucuya Özel Başlat */}
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+            <button
+              onClick={onLeaveRoom}
+              style={{
+                padding: '10px 12px',
+                borderRadius: '8px',
+                border: '1px solid rgba(255,255,255,0.25)',
+                backgroundColor: 'rgba(255,255,255,0.1)',
+                color: '#fff',
+                fontSize: '13px',
+                fontWeight: 'bold',
+                cursor: 'pointer'
+              }}
+            >
+              [← Ayrıl
+            </button>
+
+            {isHost ? (
+              <button
+                onClick={onStartGame}
+                style={{
+                  flex: 1,
+                  padding: '11px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  backgroundColor: '#00e676',
+                  color: '#111',
+                  fontSize: '15px',
+                  fontWeight: 'bold',
+                  cursor: 'pointer'
+                }}
+              >
+                🚀 Oyunu Başlat
+              </button>
+            ) : (
+              <div
+                style={{
+                  flex: 1,
+                  padding: '11px',
+                  borderRadius: '8px',
+                  backgroundColor: 'rgba(255,255,255,0.08)',
+                  border: '1px dashed rgba(255,255,255,0.25)',
+                  textAlign: 'center',
+                  fontSize: '13px',
+                  opacity: 0.85
+                }}
+              >
+                ⏳ Kurucunun başlatması bekleniyor...
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

@@ -1,0 +1,224 @@
+function TeamStatsTable({ title, players, myId, hostId, theme }) {
+  const sortedPlayers = [...players].sort((a, b) => (b.kills ?? 0) - (a.kills ?? 0))
+
+  return (
+    <div
+      style={{
+        padding: '10px',
+        borderRadius: '10px',
+        backgroundColor: theme.bg,
+        border: `1px solid ${theme.border}`,
+        minHeight: '130px'
+      }}
+    >
+      <div style={{ fontSize: '13px', fontWeight: 'bold', color: theme.titleColor, marginBottom: '8px', textAlign: 'center' }}>
+        {title} ({sortedPlayers.length})
+      </div>
+
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          fontSize: '11px',
+          opacity: 0.65,
+          padding: '0 6px 4px',
+          borderBottom: '1px solid rgba(255,255,255,0.12)',
+          marginBottom: '6px'
+        }}
+      >
+        <span>Oyuncu</span>
+        <span>Öldürme / Ölüm</span>
+      </div>
+
+      {sortedPlayers.length === 0 ? (
+        <div style={{ fontSize: '12px', opacity: 0.5, textAlign: 'center', padding: '12px 0' }}>
+          Oyuncu yok
+        </div>
+      ) : (
+        sortedPlayers.map((p) => (
+          <div
+            key={p.id}
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '5px 7px',
+              marginBottom: '4px',
+              borderRadius: '5px',
+              backgroundColor: p.id === myId ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.28)',
+              fontSize: '13px',
+              fontWeight: p.id === myId ? 'bold' : 'normal'
+            }}
+          >
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {p.id === hostId ? '👑 ' : ''}
+              {p.name}
+              {p.id === myId ? ' (Sen)' : ''}
+            </span>
+            <span style={{ fontFamily: 'monospace', fontSize: '12px', whiteSpace: 'nowrap', opacity: 0.9 }}>
+              {p.kills ?? 0} / {p.deaths ?? 0}
+            </span>
+          </div>
+        ))
+      )}
+    </div>
+  )
+}
+
+export function PauseScoreboard({
+  roomInfo,
+  copiedId,
+  onCopyRoomId,
+  onResumeMatch,
+  onLeaveRoom
+}) {
+  const roomPlayersList = Object.values(roomInfo.players || {})
+  const redPlayers = roomPlayersList.filter((p) => p.team === 'red')
+  const bluePlayers = roomPlayersList.filter((p) => p.team === 'blue')
+  const redScore = roomInfo.scores?.red ?? 0
+  const blueScore = roomInfo.scores?.blue ?? 0
+
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        top: '50%',
+        left: '50%',
+        transform: 'translate(-50%, -50%)',
+        zIndex: 35,
+        width: '92%',
+        maxWidth: '540px',
+        maxHeight: '92vh',
+        overflowY: 'auto',
+        touchAction: 'pan-y',
+        padding: '18px 20px',
+        backgroundColor: 'rgba(16, 18, 26, 0.94)',
+        border: '1px solid rgba(255, 255, 255, 0.2)',
+        borderRadius: '14px',
+        backdropFilter: 'blur(10px)',
+        color: '#fff',
+        fontFamily: 'sans-serif',
+        boxShadow: '0 14px 36px rgba(0, 0, 0, 0.7)'
+      }}
+    >
+      {/* Üst Başlık, Oda Bilgisi ve Kopyalanabilir Oda ID */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '12px', flexWrap: 'wrap' }}>
+        <div>
+          <div style={{ fontSize: '17px', fontWeight: 'bold' }}>
+            📊{roomInfo.roomName.toUpperCase()} ODASI SKOR TABLOSU
+          </div>
+          <div style={{ fontSize: '14px', opacity: 0.8, marginTop: '2px' }}>
+            🎯 Hedef: {roomInfo.targetScore}
+          </div>
+        </div>
+        <button
+          onClick={onCopyRoomId}
+          title="Oda ID'sini Kopyala"
+          style={{
+            padding: '5px 10px',
+            borderRadius: '6px',
+            border: '1px solid rgba(255,255,255,0.28)',
+            backgroundColor: 'rgba(255,255,255,0.1)',
+            color: '#00ff88',
+            fontFamily: 'monospace',
+            fontSize: '13px',
+            fontWeight: 'bold',
+            cursor: 'pointer'
+          }}
+        >
+          ODA ID: {roomInfo.roomId} {copiedId ? '✓' : '📋'}
+        </button>
+      </div>
+
+      {/* Total Takım Skoru */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: '1fr auto 1fr',
+          alignItems: 'center',
+          textAlign: 'center',
+          padding: '10px 14px',
+          borderRadius: '10px',
+          backgroundColor: 'rgba(0,0,0,0.38)',
+          border: '1px solid rgba(255,255,255,0.16)',
+          fontFamily: 'monospace',
+          marginBottom: '12px'
+        }}
+      >
+        <div>
+          <div style={{ fontSize: '11px', color: '#ff8787' }}>🔴 KIRMIZI</div>
+          <div style={{ fontSize: '26px', fontWeight: 'bold', color: '#ff8787' }}>{redScore}</div>
+        </div>
+        <div style={{ fontSize: '20px', opacity: 0.4 }}>|</div>
+        <div>
+          <div style={{ fontSize: '11px', color: '#74c0fc' }}>🔵 MAVİ</div>
+          <div style={{ fontSize: '26px', fontWeight: 'bold', color: '#74c0fc' }}>{blueScore}</div>
+        </div>
+      </div>
+
+      {/* Takım İstatistik Tabloları (Maç sırasında takım değiştirilemez) */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '14px' }}>
+        <TeamStatsTable
+          title="🔴 KIRMIZI TAKIM"
+          players={redPlayers}
+          myId={roomInfo.myId}
+          hostId={roomInfo.hostId}
+          theme={{
+            bg: 'rgba(230, 57, 70, 0.14)',
+            border: 'rgba(230, 57, 70, 0.45)',
+            titleColor: '#ff8787'
+          }}
+        />
+
+        <TeamStatsTable
+          title="🔵 MAVİ TAKIM"
+          players={bluePlayers}
+          myId={roomInfo.myId}
+          hostId={roomInfo.hostId}
+          theme={{
+            bg: 'rgba(36, 104, 172, 0.18)',
+            border: 'rgba(36, 104, 172, 0.5)',
+            titleColor: '#74c0fc'
+          }}
+        />
+      </div>
+
+      {/* Alt Aksiyon Butonları */}
+      <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+        <button
+          onClick={onLeaveRoom}
+          style={{
+            padding: '10px 14px',
+            borderRadius: '8px',
+            border: '1px solid rgba(255,82,82,0.45)',
+            backgroundColor: 'rgba(230, 57, 70, 0.22)',
+            color: '#fff',
+            fontSize: '14px',
+            fontWeight: 'bold',
+            cursor: 'pointer'
+          }}
+        >
+          🚪 Oyundan Ayrıl
+        </button>
+
+        <button
+          onClick={onResumeMatch}
+          style={{
+            flex: 1,
+            padding: '11px',
+            borderRadius: '8px',
+            border: 'none',
+            backgroundColor: '#00e676',
+            color: '#111',
+            fontSize: '15px',
+            fontWeight: 'bold',
+            cursor: 'pointer'
+          }}
+        >
+          ▶️ Oyuna Dön
+        </button>
+      </div>
+    </div>
+  )
+}

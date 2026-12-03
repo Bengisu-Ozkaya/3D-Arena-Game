@@ -30,7 +30,11 @@ src/
 │   │   └── WeaponSystem.js     # Raycasting ateş sistemi, 3B silah modeli, mermi izi, mermi delikleri ve 30/90 cephane yönetimi.
 │   └── network/
 │       └── NetworkManager.js   # WebSocket istemcisi: Lobi/Takım komutları, Entity Interpolation (Lerp) ve Delta Filtering.
-├── App.jsx                     # Three.js döngüsü, 4 aşamalı Lobi/Takım arayüzü ve oyun içi HUD yönetimi.
+├── components/
+│   ├── LobbyModal.jsx          # 4 aşamalı Lobi arayüzü (Ana Menü, Oda Kur, Odaya Katıl, Bekleme Odası).
+│   ├── PauseScoreboard.jsx     # Maç içi duraklatma ve canlı takım/oyuncu istatistik ekranı (Total Skor, K/D).
+│   └── GameHUD.jsx             # Oyun içi HUD, Mobil Tuşlar, Respawn ve Maç Sonu (Zafer/Yenilgi) ekranı.
+├── App.jsx                     # Three.js sahne döngüsü, modül orkestrasyonu ve bileşenlere prop aktarımı.
 ├── index.css                   # Tam ekran kilidi, dokunmatik zoom ve sayfa esnemesi (overscroll) engelleme kuralları.
 ARCHITECTURE.md                 # Haftalık teknik dokümantasyon ve mimari analiz dosyası.
 ```
@@ -137,12 +141,12 @@ flowchart TD
 
 ### 7.1. Sunucu Yetkili Oda ve Lobi Sistemi (`backend/main.py`)
 * **Oda Durumu (`rooms` Sözlüğü) ve Kurucu Yetkisi (`hostId`):**
-  * `create_room`: Oyuncu adını ve oda adını alır, karışıklığı önleyen (`0/O`, `1/I` hariç) 5 haneli benzersiz bir `roomId` üretir ve kuran kişiyi `hostId` atar.
+  * `create_room`: Oyuncu adını, oda adını ve hedef öldürme sayısını (`5` hızlı test veya `50, 100, 150, 200, 250`) alır; karışıklığı önleyen (`0/O`, `1/I` hariç) 5 haneli benzersiz bir `roomId` üretir ve kuran kişiyi `hostId` atar.
   * `join_room`: Yalnızca geçerli bir `roomId` varsa odaya alır (aksi hâlde `room_error` döner) ve takım dengesini korumak için az sayıda oyuncusu olan takıma otomatik yerleştirir.
-  * `switch_team` & `start_game`: Bekleme odasında takımlar arası geçiş yapılabilir; maçı başlatma yetkisi sunucu tarafında (`room["hostId"] == player_id`) yalnızca kurucuya verilir. Kurucu bağlantıyı keserse yetki otomatik olarak odadaki sıradaki oyuncuya geçer (**Host Migration**), odada kimse kalmazsa oda silinir (**Garbage Collection**).
-* **Sunucu Yetkili Çatışma & Takım Koruması:**
+  * `switch_team` & `start_game`: Bekleme odasında takımlar arası geçiş yapılabilir (**maç başladıktan sonra `room["started"] == True` iken takım değiştirme sunucu tarafından kilitlenir**); maçı başlatma yetkisi sunucu tarafında (`room["hostId"] == player_id`) yalnızca kurucuya verilir. Kurucu bağlantıyı keserse yetki otomatik olarak odadaki sıradaki oyuncuya geçer (**Host Migration**), odada kimse kalmazsa oda silinir (**Garbage Collection**).
+* **Sunucu Yetkili Çatışma, Hedef Skor ve Takım Koruması:**
   * `hit` paketinde hedef ve saldırgan aynı odada mı ve **farklı takımlarda mı** (`target["team"] != attacker["team"]`) kontrol edilir; takım arkadaşına hasar (**Friendly Fire**) sunucu tarafından engellenir.
-  * Can `0`'a düştüğünde `asyncio.create_task(respawn_player(...))` ile sunucuyu dondurmadan arka planda `3` saniyelik geri sayım başlatılır ve süre sonunda oyuncu kendi takımının doğma bölgesinde (`TEAM_SPAWNS`) `100 HP` ile canlanır.
+  * Her öldürmede `room["scores"][attacker["team"]]` artırılır; takımlardan biri seçilen `targetScore` değerine ulaştığı anda sunucu maçı sonlandırıp `match_ended` paketiyle kazanan/kaybeden ekranını ve istatistik özetini tetikler. Aksi hâlde can `0`'a düştüğünde `asyncio.create_task(respawn_player(...))` ile sunucuyu dondurmadan arka planda `3` saniyelik geri sayım başlatılır ve süre sonunda oyuncu kendi takımının doğma bölgesinde (`TEAM_SPAWNS`) `100 HP` ile canlanır.
 
 ### 7.2. İstemci Ağ Katmanı ve Optimizasyonlar (`NetworkManager.js`)
 * **Dinamik Yerel Ağ Keşfi:** Sabit `localhost` yerine `window.location.hostname` kullanılarak telefon ve diğer bilgisayarların aynı Wi-Fi üzerinden `8000` portundaki WebSocket sunucusuna otomatik bağlanması sağlandı.

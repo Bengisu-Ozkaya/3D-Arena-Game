@@ -1,0 +1,468 @@
+const mobileButtonStyle = {
+  position: 'absolute',
+  borderRadius: '50%',
+  backgroundColor: 'rgba(255, 255, 255, 0.15)',
+  border: '2px solid rgba(255, 255, 255, 0.4)',
+  color: '#ffffff',
+  fontWeight: 'bold',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  cursor: 'pointer',
+  userSelect: 'none',
+  touchAction: 'none',
+  zIndex: 30,
+  backdropFilter: 'blur(6px)',
+  boxShadow: '0 4px 10px rgba(0, 0, 0, 0.3)'
+}
+
+export function GameHUD({
+  isRunning,
+  isMobile,
+  ammoInfo,
+  playerStats,
+  roomInfo,
+  damageFlash,
+  respawnTimer,
+  matchResult,
+  isHost,
+  onPause,
+  onToggleFullscreen,
+  onJump,
+  onToggleCrouch,
+  onStartFiring,
+  onStopFiring,
+  onReload,
+  onPlayAgain,
+  onReturnToLobby
+}) {
+  const redScore = roomInfo.scores?.red ?? 0
+  const blueScore = roomInfo.scores?.blue ?? 0
+  const didWin = Boolean(matchResult && matchResult.winner === roomInfo.myTeam)
+  const matchPlayers = matchResult
+    ? Object.values(matchResult.players || {}).sort((a, b) => (b.kills ?? 0) - (a.kills ?? 0))
+    : []
+
+  return (
+    <>
+      {/* Duraklat / Skor Tablosu Butonu */}
+      {isRunning && (
+        <button
+          onClick={onPause}
+          style={{
+            position: 'absolute',
+            top: '20px',
+            left: '20px',
+            zIndex: 10,
+            padding: '8px 14px',
+            backgroundColor: 'rgba(0, 0, 0, 0.6)',
+            color: '#fff',
+            border: '1px solid rgba(255, 255, 255, 0.3)',
+            borderRadius: '4px',
+            cursor: 'pointer',
+          }}
+        >
+          ⏸ Menü
+        </button>
+      )}
+
+      {/* Tam Ekran Butonu */}
+      {isRunning && (
+        <button
+          onPointerDown={(e) => {
+            e.stopPropagation()
+            onToggleFullscreen()
+          }}
+          style={{
+            position: 'absolute',
+            top: '20px',
+            left: '110px',
+            zIndex: 30,
+            padding: '8px 14px',
+            backgroundColor: 'rgba(0, 0, 0, 0.6)',
+            color: '#fff',
+            border: '1px solid rgba(255, 255, 255, 0.3)',
+            borderRadius: '4px',
+            cursor: 'pointer',
+          }}
+        >
+          ⛶ Tam Ekran
+        </button>
+      )}
+
+      {/* Crosshair (Nişangah) */}
+      {isRunning && (
+        <div
+          style={{
+            position: 'absolute',
+            top: '50%',
+            left: '50%',
+            transform: 'translate(-50%, -50%)',
+            width: '16px',
+            height: '16px',
+            pointerEvents: 'none',
+            zIndex: 20
+          }}
+        >
+          <div style={{ position: 'absolute', left: '7px', top: '0', width: '2px', height: '16px', backgroundColor: '#00ff88', boxShadow: '0 0 2px black' }} />
+          <div style={{ position: 'absolute', left: '0', top: '7px', width: '16px', height: '2px', backgroundColor: '#00ff88', boxShadow: '0 0 2px black' }} />
+        </div>
+      )}
+
+      {/* Zıplama Butonu (Mobil) */}
+      {isRunning && isMobile && (
+        <button
+          onPointerDown={(e) => {
+            e.stopPropagation()
+            onJump()
+          }}
+          style={{
+            ...mobileButtonStyle,
+            bottom: '98px',
+            right: '24px',
+            width: '50px',
+            height: '50px',
+            fontSize: '16px'
+          }}
+        >
+          ▲
+        </button>
+      )}
+
+      {/* Eğilme Butonu (Mobil) */}
+      {isRunning && isMobile && (
+        <button
+          onPointerDown={(e) => {
+            e.stopPropagation()
+            onToggleCrouch()
+          }}
+          style={{
+            ...mobileButtonStyle,
+            bottom: '20px',
+            right: '98px',
+            width: '50px',
+            height: '50px',
+            fontSize: '16px'
+          }}
+        >
+          ▼
+        </button>
+      )}
+
+      {/* Ateş Etme Butonu (Mobil) */}
+      {isRunning && isMobile && (
+        <button
+          onPointerDown={(e) => {
+            e.stopPropagation()
+            e.currentTarget.setPointerCapture(e.pointerId)
+            onStartFiring()
+          }}
+          onPointerUp={(e) => {
+            e.stopPropagation()
+            onStopFiring()
+          }}
+          onPointerCancel={onStopFiring}
+          style={{
+            ...mobileButtonStyle,
+            bottom: '22px',
+            right: '26px',
+            width: '64px',
+            height: '64px',
+            fontSize: '20px'
+          }}
+        >
+          🔫
+        </button>
+      )}
+
+      {/* Cephane Sayısı */}
+      {isRunning && (
+        <div
+          onPointerDown={(e) => {
+            e.stopPropagation()
+            onReload()
+          }}
+          style={{
+            position: 'absolute', top: '20px', right: '25px',
+            padding: '10px 18px', backgroundColor: 'rgba(0,0,0,0.6)',
+            border: '1px solid rgba(255,255,255,0.3)', borderRadius: '8px',
+            color: ammoInfo.ammo <= 5 ? '#ff4444' : '#ffffff',
+            fontFamily: 'monospace', fontSize: '20px', fontWeight: 'bold',
+            cursor: 'pointer', zIndex: 30
+          }}
+        >
+          {ammoInfo.isReloading ? 'DOLDURULUYOR...' : `🔫 ${ammoInfo.ammo} / ${ammoInfo.max}`}
+        </div>
+      )}
+
+      {/* Vurulunca Ekran Kenarlarında Kırmızı Parlama */}
+      {damageFlash && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            pointerEvents: 'none',
+            boxShadow: 'inset 0 0 90px rgba(255, 0, 0, 0.75)',
+            zIndex: 25
+          }}
+        />
+      )}
+
+      {/* Üst Orta: Oda, Takım ve Takım Skoru (Kırmızı | Mavi) */}
+      {isRunning && (
+        <div
+          style={{
+            position: 'absolute',
+            top: '14px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            padding: '6px 18px',
+            backgroundColor: 'rgba(0, 0, 0, 0.65)',
+            border: '1px solid rgba(255, 255, 255, 0.25)',
+            borderRadius: '10px',
+            color: '#fff',
+            fontFamily: 'monospace',
+            fontWeight: 'bold',
+            pointerEvents: 'none',
+            zIndex: 20
+          }}
+        >
+          <div style={{ fontSize: '10px', opacity: 0.75, textAlign: 'center', marginBottom: '2px' }}>
+            🎯 Hedef: {roomInfo.targetScore}
+          </div>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr auto 1fr',
+              alignItems: 'center',
+              columnGap: '12px',
+              rowGap: '2px',
+              textAlign: 'center',
+              fontSize: '15px'
+            }}
+          >
+            <span>🔴</span>
+            <span style={{ opacity: 0.4 }}>|</span>
+            <span>🔵</span>
+            <span style={{ fontSize: '18px', color: '#ff8787', minWidth: '28px' }}>{redScore}</span>
+            <span style={{ opacity: 0.4 }}>|</span>
+            <span style={{ fontSize: '18px', color: '#74c0fc', minWidth: '28px' }}>{blueScore}</span>
+          </div>
+        </div>
+      )}
+
+      {/* Alt Orta: Can Barı (100 HP) */}
+      {isRunning && (
+        <div
+          style={{
+            position: 'absolute',
+            bottom: '20px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            width: '180px',
+            padding: '6px 10px',
+            backgroundColor: 'rgba(0, 0, 0, 0.6)',
+            border: '1px solid rgba(255, 255, 255, 0.25)',
+            borderRadius: '8px',
+            pointerEvents: 'none',
+            zIndex: 20
+          }}
+        >
+          <div style={{ color: '#fff', fontFamily: 'monospace', fontSize: '14px', fontWeight: 'bold', marginBottom: '4px', textAlign: 'center' }}>
+            ❤️ {playerStats.hp} HP
+          </div>
+          <div style={{ width: '100%', height: '8px', backgroundColor: '#333', borderRadius: '4px', overflow: 'hidden' }}>
+            <div
+              style={{
+                width: `${playerStats.hp}%`,
+                height: '100%',
+                backgroundColor: playerStats.hp <= 30 ? '#ff3333' : '#00e676',
+                transition: 'width 0.15s ease'
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Ölüm ve 3 Saniye Respawn Geri Sayım Ekranı */}
+      {respawnTimer > 0 && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            backgroundColor: 'rgba(120, 0, 0, 0.55)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: '#fff',
+            fontFamily: 'monospace',
+            zIndex: 40
+          }}
+        >
+          <div style={{ fontSize: '42px', fontWeight: 'bold', marginBottom: '10px' }}>💀 ÖLDÜN!</div>
+          <div style={{ fontSize: '22px' }}>Yeniden doğuluyor: {respawnTimer}...</div>
+        </div>
+      )}
+
+      {/* Maç Sonu (Zafer / Yenilgi) Ekranı */}
+      {matchResult && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            backgroundColor: 'rgba(8, 10, 18, 0.84)',
+            backdropFilter: 'blur(8px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px',
+            zIndex: 45
+          }}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: '420px',
+              maxHeight: '92vh',
+              overflowY: 'auto',
+              touchAction: 'pan-y',
+              padding: '20px',
+              borderRadius: '14px',
+              backgroundColor: 'rgba(18, 22, 34, 0.96)',
+              border: `2px solid ${didWin ? '#00e676' : '#ff5252'}`,
+              color: '#fff',
+              fontFamily: 'sans-serif',
+              boxShadow: '0 14px 40px rgba(0,0,0,0.75)'
+            }}
+          >
+            <div
+              style={{
+                fontSize: '30px',
+                fontWeight: 'bold',
+                textAlign: 'center',
+                color: didWin ? '#00ff88' : '#ff6b6b',
+                marginBottom: '4px'
+              }}
+            >
+              {didWin ? '🏆 KAZANDINIZ!' : '💀 KAYBETTİNİZ!'}
+            </div>
+
+            <div style={{ fontSize: '14px', textAlign: 'center', opacity: 0.85, marginBottom: '14px' }}>
+              {matchResult.winner === 'red' ? '🔴 KIRMIZI TAKIM KAZANDI!' : '🔵 MAVİ TAKIM KAZANDI!'} • 🎯 Hedef: {matchResult.targetScore}
+            </div>
+
+            {/* Final Takım Skoru */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '1fr auto 1fr',
+                alignItems: 'center',
+                textAlign: 'center',
+                padding: '10px 14px',
+                borderRadius: '10px',
+                backgroundColor: 'rgba(0,0,0,0.35)',
+                border: '1px solid rgba(255,255,255,0.15)',
+                fontFamily: 'monospace',
+                marginBottom: '14px'
+              }}
+            >
+              <div>
+                <div style={{ fontSize: '12px', color: '#ff8787' }}>🔴 KIRMIZI</div>
+                <div style={{ fontSize: '26px', fontWeight: 'bold', color: '#ff8787' }}>{matchResult.scores?.red ?? 0}</div>
+              </div>
+              <div style={{ fontSize: '20px', opacity: 0.4 }}>|</div>
+              <div>
+                <div style={{ fontSize: '12px', color: '#74c0fc' }}>🔵 MAVİ</div>
+                <div style={{ fontSize: '26px', fontWeight: 'bold', color: '#74c0fc' }}>{matchResult.scores?.blue ?? 0}</div>
+              </div>
+            </div>
+
+            {/* Oyuncu İstatistik Özeti */}
+            <div style={{ marginBottom: '14px' }}>
+              <div style={{ fontSize: '12px', opacity: 0.7, marginBottom: '6px' }}>MAÇ İSTATİSTİKLERİ</div>
+              {matchPlayers.map((p) => (
+                <div
+                  key={p.id}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    padding: '6px 10px',
+                    marginBottom: '4px',
+                    borderRadius: '6px',
+                    backgroundColor: p.id === roomInfo.myId ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.05)',
+                    fontSize: '13px'
+                  }}
+                >
+                  <span>
+                    {p.team === 'blue' ? '🔵 ' : '🔴 '}
+                    {p.name}
+                    {p.id === roomInfo.myId ? ' (Sen)' : ''}
+                  </span>
+                  <span style={{ fontFamily: 'monospace', opacity: 0.9 }}>
+                    {p.kills ?? 0} K / {p.deaths ?? 0} D
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            {/* Aksiyon Butonları */}
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+              <button
+                onClick={onReturnToLobby}
+                style={{
+                  padding: '10px 12px',
+                  borderRadius: '8px',
+                  border: '1px solid rgba(255,255,255,0.25)',
+                  backgroundColor: 'rgba(255,255,255,0.1)',
+                  color: '#fff',
+                  fontSize: '13px',
+                  fontWeight: 'bold',
+                  cursor: 'pointer'
+                }}
+              >
+                🏠 Lobiye Dön
+              </button>
+
+              {isHost ? (
+                <button
+                  onClick={onPlayAgain}
+                  style={{
+                    flex: 1,
+                    padding: '11px',
+                    borderRadius: '8px',
+                    border: 'none',
+                    backgroundColor: '#00e676',
+                    color: '#111',
+                    fontSize: '15px',
+                    fontWeight: 'bold',
+                    cursor: 'pointer'
+                  }}
+                >
+                  🔄 Tekrar Oyna
+                </button>
+              ) : (
+                <div
+                  style={{
+                    flex: 1,
+                    padding: '11px',
+                    borderRadius: '8px',
+                    backgroundColor: 'rgba(255,255,255,0.08)',
+                    border: '1px dashed rgba(255,255,255,0.25)',
+                    textAlign: 'center',
+                    fontSize: '12px',
+                    opacity: 0.85
+                  }}
+                >
+                  ⏳ Kurucunun yeni maçı başlatması bekleniyor...
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  )
+}

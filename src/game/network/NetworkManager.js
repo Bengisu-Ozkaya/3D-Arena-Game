@@ -64,6 +64,8 @@ export class NetworkManager {
                     roomName: msg.roomName,
                     hostId: msg.hostId,
                     started: msg.started,
+                    targetScore: msg.targetScore,
+                    scores: msg.scores,
                     players: msg.players,
                     myTeam: msg.player.team,
                     error: null,
@@ -77,6 +79,8 @@ export class NetworkManager {
                     roomName: msg.roomName,
                     hostId: msg.hostId,
                     started: msg.started,
+                    targetScore: msg.targetScore,
+                    scores: msg.scores,
                     players: msg.players,
                     myTeam: msg.players[this.myId]?.team,
                     error: null,
@@ -140,6 +144,8 @@ export class NetworkManager {
                     roomName: msg.roomName,
                     hostId: msg.hostId,
                     started: true,
+                    targetScore: msg.targetScore,
+                    scores: msg.scores,
                     players: msg.players,
                     myTeam: me?.team,
                     error: null,
@@ -188,6 +194,26 @@ export class NetworkManager {
                         isDead: msg.victimId === this.myId
                     });
                 }
+
+                if (msg.scores || msg.players) {
+                    this.onLobbyChange?.({
+                        scores: msg.scores,
+                        players: msg.players
+                    });
+                }
+            } else if (msg.type === 'match_ended') {
+                this.playerController.setEnabled(false);
+                this.weaponSystem?.stopFiring();
+                this.onStatsChange?.({ isDead: false, damaged: false });
+
+                this.onLobbyChange?.({
+                    started: false,
+                    scores: msg.scores,
+                    targetScore: msg.targetScore,
+                    players: msg.players,
+                    winner: msg.winner,
+                    event: 'match_ended'
+                });
             } else if (msg.type === 'player_respawned') {
                 if (msg.id === this.myId) {
                     // 3 saniye doldu -> Yeni köşede doğ, kontrolleri ve cephaneyi yenile!
@@ -371,8 +397,8 @@ export class NetworkManager {
         this.ws.send(JSON.stringify(payload));
     }
 
-    createRoom(roomName, nickname) {
-        this.sendSafe({ type: 'create_room', roomName, nickname });
+    createRoom(roomName, nickname, targetScore = 50) {
+        this.sendSafe({ type: 'create_room', roomName, nickname, targetScore });
     }
 
     joinRoom(roomId, nickname) {

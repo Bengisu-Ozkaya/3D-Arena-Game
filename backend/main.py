@@ -4,13 +4,14 @@ import random
 import uuid
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
-# Haritadaki takım doğma noktaları (Kırmızı kuzeyde, Mavi güneyde)
+# Haritadaki takım doğma noktaları (18m genişliğindeki yüksek turkuaz siperlerin arkasında)
 TEAM_SPAWNS = {
-    "red": [(-22, 0.9, -22), (22, 0.9, -22), (0, 0.9, -25)],
-    "blue": [(-22, 0.9, 22), (22, 0.9, 22), (0, 0.9, 25)],
+    "red": [(-6, 0.9, -20), (0, 0.9, -20), (6, 0.9, -20), (-3, 0.9, -23), (3, 0.9, -23)],
+    "blue": [(-6, 0.9, 20), (0, 0.9, 20), (6, 0.9, 20), (-3, 0.9, 23), (3, 0.9, 23)],
 }
 
 ROOM_ID_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+ALLOWED_TARGET_SCORES = (5, 50, 100, 150, 200, 250)
 
 app = FastAPI()
 
@@ -40,6 +41,9 @@ def get_room_payload(room_id: str) -> dict | None:
         "roomName": room["name"],
         "hostId": room["hostId"],
         "started": room["started"],
+        "targetScore": room["targetScore"],
+        "winner": room["winner"],
+        "scores": room["scores"],
         "players": room_players,
     }
 
@@ -101,7 +105,8 @@ async def respawn_player(player_id: str, expected_room: str):
     """3 saniye bekleyip oyuncuyu kendi takımının bölgesinde yeniden doğurur."""
     await asyncio.sleep(3)
     p = players.get(player_id)
-    if not p or p.get("room") != expected_room or p["hp"] > 0:
+    room = rooms.get(expected_room)
+    if not p or not room or not room["started"] or p.get("room") != expected_room or p["hp"] > 0:
         return
 
     team = p.get("team", "red")
@@ -154,11 +159,24 @@ async def websocket_endpoint(websocket: WebSocket):
             msg_type = msg.get("type")
 
             if msg_type == "create_room":
+                room_name = (msg.get("roomName") or "").strip()[:24]
+                if not room_name:
+                    await send_personal(websocket, {
+                        "type": "room_error",
+                        "message": "Lütfen bir Oda Adı girin!",
+                    })
+                    continue
+
                 await remove_player_from_room(player_id)
+
+                try:
+                    raw_target = int(msg.get("targetScore", 50))
+                except (TypeError, ValueError):
+                    raw_target = 50
+                target_score = raw_target if raw_target in ALLOWED_TARGET_SCORES else 50
 
                 p = players[player_id]
                 nickname = (msg.get("nickname") or "").strip()[:16] or f"Oyuncu-{player_id[:4]}"
-                room_name = (msg.get("roomName") or "").strip()[:24] or f"{nickname} Odası"
                 room_id = generate_room_id()
 
                 rooms[room_id] = {
@@ -166,6 +184,9 @@ async def websocket_endpoint(websocket: WebSocket):
                     "name": room_name,
                     "hostId": player_id,
                     "started": False,
+                    "targetScore": target_score,
+                    "winner": None,
+                    "scores": {"red": 0, "blue": 0},
                 }
 
                 spawn = random.choice(TEAM_SPAWNS["red"])
@@ -231,8 +252,9 @@ async def websocket_endpoint(websocket: WebSocket):
             elif msg_type == "switch_team":
                 p = players[player_id]
                 room_id = p.get("room")
+                room = rooms.get(room_id)
                 new_team = msg.get("team")
-                if not room_id or room_id not in rooms or new_team not in ("red", "blue"):
+                if not room or room["started"] or new_team not in ("red", "blue"):
                     continue
                 if p["team"] == new_team:
                     continue
@@ -257,6 +279,8 @@ async def websocket_endpoint(websocket: WebSocket):
                     continue
 
                 room["started"] = True
+                room["winner"] = None
+                room["scores"] = {"red": 0, "blue": 0}
                 for pl in players.values():
                     if pl.get("room") == room_id:
                         pl["hp"] = 100
@@ -324,17 +348,32 @@ async def websocket_endpoint(websocket: WebSocket):
                     target["hp"] = 0
                     attacker["kills"] += 1
                     target["deaths"] += 1
+                    attacker_team = attacker["team"]
+                    room["scores"][attacker_team] += 1
 
                     room_players = {pid: pl for pid, pl in players.items() if pl.get("room") == room_id}
-                    await broadcast({
-                        "type": "player_killed",
-                        "killerId": player_id,
-                        "victimId": target_id,
-                        "players": room_players,
-                    }, room=room_id)
 
-                    # Diğer oyuncuları dondurmadan arka planda 3 saniyelik respawn başlat!
-                    asyncio.create_task(respawn_player(target_id, room_id))
+                    if room["scores"][attacker_team] >= room["targetScore"]:
+                        room["started"] = False
+                        room["winner"] = attacker_team
+                        await broadcast({
+                            "type": "match_ended",
+                            "winner": attacker_team,
+                            "scores": room["scores"],
+                            "targetScore": room["targetScore"],
+                            "players": room_players,
+                        }, room=room_id)
+                    else:
+                        await broadcast({
+                            "type": "player_killed",
+                            "killerId": player_id,
+                            "victimId": target_id,
+                            "scores": room["scores"],
+                            "players": room_players,
+                        }, room=room_id)
+
+                        # Diğer oyuncuları dondurmadan arka planda 3 saniyelik respawn başlat!
+                        asyncio.create_task(respawn_player(target_id, room_id))
                 else:
                     # Sadece hasar aldı (henüz ölmedi)
                     await broadcast({
