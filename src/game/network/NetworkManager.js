@@ -96,9 +96,12 @@ export class NetworkManager {
                         mesh.userData.teamColor = teamColor;
                         mesh.material.color.setHex(teamColor);
                         mesh.position.set(msg.player.x, msg.player.y, msg.player.z);
+                        mesh.scale.y = 1.0;
                         mesh.userData.targetPos?.set(msg.player.x, msg.player.y, msg.player.z);
                         mesh.userData.targetRotY = msg.player.rotY || 0;
+                        mesh.userData.targetScaleY = 1.0;
                         this.refreshNameSprite(mesh, msg.player.name, msg.player.team);
+                        if (mesh.userData.nameSprite) mesh.userData.nameSprite.scale.y = 0.45;
                     }
                 }
             } else if (msg.type === 'game_started') {
@@ -110,8 +113,10 @@ export class NetworkManager {
                         const mesh = this.remotePlayers[p.id];
                         if (mesh) {
                             mesh.position.set(p.x, p.y, p.z);
+                            mesh.scale.y = 1.0;
                             mesh.userData.targetPos?.set(p.x, p.y, p.z);
                             mesh.userData.targetRotY = p.rotY || 0;
+                            mesh.userData.targetScaleY = 1.0;
                             mesh.visible = true;
                         }
                     }
@@ -236,7 +241,9 @@ export class NetworkManager {
                     const mesh = this.remotePlayers[msg.id];
                     if (mesh) {
                         mesh.position.set(msg.spawn.x, msg.spawn.y, msg.spawn.z);
+                        mesh.scale.y = 1.0;
                         mesh.userData.targetPos?.set(msg.spawn.x, msg.spawn.y, msg.spawn.z);
+                        mesh.userData.targetScaleY = 1.0;
                         mesh.visible = true;
                     }
                 }
@@ -338,15 +345,23 @@ export class NetworkManager {
     addRemotePlayer(p) {
         if (this.remotePlayers[p.id]) return;
 
+        const initialScaleY = p.crouch ? 0.6 : 1.0;
+        // BoxGeometry merkezden ölçeklendiği için çömelince ayaklar havada kalmasın diye Y merkezini aşağı çekiyoruz:
+        const adjustedY = p.y - 0.9 * (1 - initialScaleY);
+
         const teamColor = p.team === 'blue' ? 0x2468ac : 0xe63946;
         const geo = new THREE.BoxGeometry(0.8, 1.8, 0.8);
         const mat = new THREE.MeshStandardMaterial({ color: teamColor });
         const mesh = new THREE.Mesh(geo, mat);
-        mesh.position.set(p.x, p.y, p.z);
+        mesh.position.set(p.x, adjustedY, p.z);
+        mesh.scale.y = initialScaleY;
 
         mesh.userData.playerId = p.id;
         mesh.userData.teamColor = teamColor;
         this.refreshNameSprite(mesh, p.name, p.team);
+        if (mesh.userData.nameSprite) {
+            mesh.userData.nameSprite.scale.y = 0.45 / initialScaleY;
+        }
 
         // Rakibin hangi yöne baktığını görmek için eline küçük bir silah kutusu ekleyelim:
         const gunGeo = new THREE.BoxGeometry(0.1, 0.12, 0.45);
@@ -355,9 +370,9 @@ export class NetworkManager {
         gunMesh.position.set(0.35, 0.3, -0.35);
         mesh.add(gunMesh); // Silahı rakibin çocuğu yaptık, rakip döndükçe silahı da döner!
 
-        mesh.userData.targetPos = new THREE.Vector3(p.x, p.y, p.z);
+        mesh.userData.targetPos = new THREE.Vector3(p.x, adjustedY, p.z);
         mesh.userData.targetRotY = p.rotY || 0;
-        mesh.userData.targetScaleY = p.crouch ? 0.6 : 1.0;
+        mesh.userData.targetScaleY = initialScaleY;
 
         this.scene.add(mesh);
         this.remotePlayers[p.id] = mesh;
@@ -368,9 +383,12 @@ export class NetworkManager {
         const mesh = this.remotePlayers[p.id];
         if (!mesh || !mesh.userData.targetPos) return;
 
-        mesh.userData.targetPos.set(p.x, p.y, p.z);
+        const targetScaleY = p.crouch ? 0.6 : 1.0;
+        const adjustedY = p.y - 0.9 * (1 - targetScaleY);
+
+        mesh.userData.targetPos.set(p.x, adjustedY, p.z);
         mesh.userData.targetRotY = p.rotY;
-        mesh.userData.targetScaleY = p.crouch ? 0.6 : 1.0;
+        mesh.userData.targetScaleY = targetScaleY;
     }
 
     // Rakip oyundan çıkarsa 3B modelini sahneden ve VRAM'den temizler:

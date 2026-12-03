@@ -6,8 +6,8 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
 # Haritadaki takım doğma noktaları (18m genişliğindeki yüksek turkuaz siperlerin arkasında)
 TEAM_SPAWNS = {
-    "red": [(-6, 0.9, -20), (0, 0.9, -20), (6, 0.9, -20), (-3, 0.9, -23), (3, 0.9, -23)],
-    "blue": [(-6, 0.9, 20), (0, 0.9, 20), (6, 0.9, 20), (-3, 0.9, 23), (3, 0.9, 23)],
+    "red": [(-6, 0.9, -25), (0, 0.9, -25), (6, 0.9, -25), (-3, 0.9, -28), (3, 0.9, -28)],
+    "blue": [(-6, 0.9, 25), (0, 0.9, 25), (6, 0.9, 25), (-3, 0.9, 28), (3, 0.9, 28)],
 }
 
 ROOM_ID_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
