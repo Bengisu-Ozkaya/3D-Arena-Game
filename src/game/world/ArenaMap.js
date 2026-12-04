@@ -110,36 +110,43 @@ export class ArenaMap {
    */
   initCovers() {
     const coverMat = new THREE.MeshStandardMaterial({
-      color: 0x00adb5, // Turkuaz taktiksel renk
+      color: 0xeddc31, // Turkuaz taktiksel renk
       roughness: 0.5
     });
 
-    const pillarMat = new THREE.MeshStandardMaterial({
+    const redTeamMat = new THREE.MeshStandardMaterial({
       color: 0xf38181, // Kırmızı sütunlar
       roughness: 0.6
     });
 
+    const blueTeamMat = new THREE.MeshStandardMaterial({
+      color: 0x4087c9, // Kırmızı sütunlar
+      roughness: 0.6
+    });
+
+    
+
     // Çeşitli taktiksel engeller [genişlik, yükseklik, derinlik, x, y, z, materyal]
     const obstacles = [
       // Merkez Yapı (Orta alan çatışmaları için 4 adet siper)
-      { size: [4, 2, 1], pos: [-5, 1, -5], mat: coverMat },
-      { size: [4, 2, 1], pos: [5, 1, -5], mat: coverMat },
-      { size: [4, 2, 1], pos: [-5, 1, 5], mat: coverMat },
-      { size: [4, 2, 1], pos: [5, 1, 5], mat: coverMat },
+      { size: [4, 2, 1], pos: [-5, 1, -5], mat: redTeamMat },
+      { size: [4, 2, 1], pos: [5, 1, -5], mat: blueTeamMat },
+      { size: [4, 2, 1], pos: [-5, 1, 5], mat: blueTeamMat },
+      { size: [4, 2, 1], pos: [5, 1, 5], mat: redTeamMat },
 
-      // Yüksek Turkuaz Siperler
-      { size: [18, 3, 1], pos: [0, 1.5, 15], mat: coverMat },
-      { size: [18, 3, 1], pos: [0, 1.5, -15], mat: coverMat },
+      // Yüksek Siperler
+      { size: [18, 3, 1], pos: [0, 1.5, 15], mat: blueTeamMat },
+      { size: [18, 3, 1], pos: [0, 1.5, -15], mat: redTeamMat },
 
       // Köşe Yüksek Sütunlar (Keskin nişancı/saklanma noktaları)
-      { size: [2, 6, 2], pos: [-15, 3, -15], mat: pillarMat },
-      { size: [2, 6, 2], pos: [15, 3, -15], mat: pillarMat },
-      { size: [2, 6, 2], pos: [-15, 3, 15], mat: pillarMat },
-      { size: [2, 6, 2], pos: [15, 3, 15], mat: pillarMat },
+      { size: [2, 6, 2], pos: [-15, 3, -15], mat: redTeamMat },
+      { size: [2, 6, 2], pos: [15, 3, -15], mat: redTeamMat },
+      { size: [2, 6, 2], pos: [-15, 3, 15], mat: blueTeamMat },
+      { size: [2, 6, 2], pos: [15, 3, 15], mat: blueTeamMat },
 
       // Yan Kanat Siperleri
-      { size: [1, 2, 8], pos: [-20, 1, 0], mat: coverMat },
-      { size: [1, 2, 8], pos: [20, 1, 0], mat: coverMat },
+      { size: [1, 2, 8], pos: [-20, 1, 0], mat: blueTeamMat },
+      { size: [1, 2, 8], pos: [20, 1, 0], mat: redTeamMat },
     ];
 
     obstacles.forEach(obs => {

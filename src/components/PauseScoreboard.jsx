@@ -205,8 +205,7 @@ export function PauseScoreboard({
 
       {/* Alt Aksiyon Butonları (TAB önizlemesinde gizle, sadece ipucu göster) */}
       {isTabPreview ? (
-        <div style={{ textAlign: 'center', fontSize: '12px', opacity: 0.75, fontFamily: 'monospace' }}>
-          TAB tuşunu bıraktığınızda kapanır
+        <div style={{ textAlign: 'center', fontSize: '0px', opacity: 0.75, fontFamily: 'monospace' }}>
         </div>
       ) : (
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
