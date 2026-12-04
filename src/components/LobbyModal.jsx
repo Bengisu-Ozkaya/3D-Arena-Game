@@ -132,6 +132,15 @@ export function LobbyModal({
     setLobbyStep('menu')
   }
 
+  const goWithNickname = (step) => {
+    if (!nickname.trim()) {
+      setLobbyError('Lütfen devam etmek için bir Oyuncu Adı girin!')
+      return
+    }
+    setLobbyError('')
+    setLobbyStep(step)
+  }
+
   return (
     <div
       style={{
@@ -174,17 +183,23 @@ export function LobbyModal({
             value={nickname}
             maxLength={16}
             placeholder="Adınızı Giriniz"
-            onChange={(e) => setNickname(e.target.value)}
+            onChange={(e) => {
+              setNickname(e.target.value)
+              if (lobbyError) setLobbyError('')
+            }}
             onKeyDown={(e) => e.stopPropagation()}
-            style={{ ...inputStyle, marginBottom: '14px' }}
+            style={{ ...inputStyle, marginBottom: '12px' }}
           />
+
+          {lobbyError && (
+            <div style={{ color: '#ff6b6b', fontSize: '13px', marginBottom: '10px', textAlign: 'center' }}>
+              {lobbyError}
+            </div>
+          )}
 
           <div style={{ display: 'flex', gap: '10px' }}>
             <button
-              onClick={() => {
-                setLobbyError('')
-                setLobbyStep('create')
-              }}
+              onClick={() => goWithNickname('create')}
               style={{
                 flex: 1,
                 padding: '12px 10px',
@@ -200,10 +215,7 @@ export function LobbyModal({
               🏠 Oda Kur
             </button>
             <button
-              onClick={() => {
-                setLobbyError('')
-                setLobbyStep('join')
-              }}
+              onClick={() => goWithNickname('join')}
               style={{
                 flex: 1,
                 padding: '12px 10px',

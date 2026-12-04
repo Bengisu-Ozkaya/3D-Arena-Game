@@ -127,23 +127,33 @@ function App() {
   }
 
   const handleCreateRoom = () => {
+    const cleanNickname = nickname.trim()
+    if (!cleanNickname) {
+      setLobbyError('Lütfen bir Oyuncu Adı girin!')
+      return
+    }
     const cleanRoomName = roomNameInput.trim()
     if (!cleanRoomName) {
       setLobbyError('Lütfen bir Oda Adı girin!')
       return
     }
     setLobbyError('')
-    networkManagerRef.current?.createRoom(cleanRoomName, nickname, targetScoreInput)
+    networkManagerRef.current?.createRoom(cleanRoomName, cleanNickname, targetScoreInput)
   }
 
   const handleJoinRoom = () => {
+    const cleanNickname = nickname.trim()
+    if (!cleanNickname) {
+      setLobbyError('Lütfen bir Oyuncu Adı girin!')
+      return
+    }
     const cleanId = roomIdInput.trim().toUpperCase()
     if (!cleanId) {
       setLobbyError('Lütfen katılmak için Oda ID girin!')
       return
     }
     setLobbyError('')
-    networkManagerRef.current?.joinRoom(cleanId, nickname)
+    networkManagerRef.current?.joinRoom(cleanId, cleanNickname)
   }
 
   const handleLeaveRoom = () => {

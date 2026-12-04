@@ -168,6 +168,14 @@ async def websocket_endpoint(websocket: WebSocket):
             msg_type = msg.get("type")
 
             if msg_type == "create_room":
+                nickname = (msg.get("nickname") or "").strip()[:16]
+                if not nickname:
+                    await send_personal(websocket, {
+                        "type": "room_error",
+                        "message": "Lütfen bir Oyuncu Adı girin!",
+                    })
+                    continue
+
                 room_name = (msg.get("roomName") or "").strip()[:24]
                 if not room_name:
                     await send_personal(websocket, {
@@ -185,7 +193,6 @@ async def websocket_endpoint(websocket: WebSocket):
                 target_score = raw_target if raw_target in ALLOWED_TARGET_SCORES else 50
 
                 p = players[player_id]
-                nickname = (msg.get("nickname") or "").strip()[:16] or f"Oyuncu-{player_id[:4]}"
                 room_id = generate_room_id()
 
                 rooms[room_id] = {
@@ -219,6 +226,14 @@ async def websocket_endpoint(websocket: WebSocket):
                 })
 
             elif msg_type == "join_room":
+                nickname = (msg.get("nickname") or "").strip()[:16]
+                if not nickname:
+                    await send_personal(websocket, {
+                        "type": "room_error",
+                        "message": "Lütfen bir Oyuncu Adı girin!",
+                    })
+                    continue
+
                 room_id = (msg.get("roomId") or "").strip().upper()
                 if room_id not in rooms:
                     await send_personal(websocket, {
@@ -230,7 +245,6 @@ async def websocket_endpoint(websocket: WebSocket):
                 await remove_player_from_room(player_id)
 
                 p = players[player_id]
-                nickname = (msg.get("nickname") or "").strip()[:16] or f"Oyuncu-{player_id[:4]}"
 
                 # Takım sayılarını dengede tutmak için az olan takıma ata
                 room_members = [pl for pl in players.values() if pl.get("room") == room_id]
