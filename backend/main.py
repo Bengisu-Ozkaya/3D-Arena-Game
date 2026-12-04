@@ -101,6 +101,15 @@ async def remove_player_from_room(player_id: str):
         await broadcast({"type": "room_update", **payload}, room=old_room)
 
 
+async def unlock_room_combat(room_id: str, expected_round: int):
+    """Maç başlangıcındaki 3 saniyelik hazırlanma süresinden sonra çatışmayı açar."""
+    await asyncio.sleep(3)
+    room = rooms.get(room_id)
+    if not room or not room["started"] or room.get("roundId") != expected_round:
+        return
+    room["combatReady"] = True
+
+
 async def respawn_player(player_id: str, expected_room: str):
     """3 saniye bekleyip oyuncuyu kendi takımının bölgesinde yeniden doğurur."""
     await asyncio.sleep(3)
@@ -184,6 +193,8 @@ async def websocket_endpoint(websocket: WebSocket):
                     "name": room_name,
                     "hostId": player_id,
                     "started": False,
+                    "combatReady": False,
+                    "roundId": 0,
                     "targetScore": target_score,
                     "winner": None,
                     "scores": {"red": 0, "blue": 0},
@@ -270,6 +281,24 @@ async def websocket_endpoint(websocket: WebSocket):
                 if payload:
                     await broadcast({"type": "room_update", **payload}, room=room_id)
 
+            elif msg_type == "update_target_score":
+                p = players[player_id]
+                room_id = p.get("room")
+                room = rooms.get(room_id)
+                if not room or room["hostId"] != player_id or room["started"]:
+                    continue
+                try:
+                    new_target = int(msg.get("targetScore", 50))
+                except (TypeError, ValueError):
+                    continue
+                if new_target not in ALLOWED_TARGET_SCORES or room["targetScore"] == new_target:
+                    continue
+
+                room["targetScore"] = new_target
+                payload = get_room_payload(room_id)
+                if payload:
+                    await broadcast({"type": "room_update", **payload}, room=room_id)
+
             elif msg_type == "start_game":
                 p = players[player_id]
                 room_id = p.get("room")
@@ -279,6 +308,8 @@ async def websocket_endpoint(websocket: WebSocket):
                     continue
 
                 room["started"] = True
+                room["combatReady"] = False
+                room["roundId"] = room.get("roundId", 0) + 1
                 room["winner"] = None
                 room["scores"] = {"red": 0, "blue": 0}
                 for pl in players.values():
@@ -292,7 +323,14 @@ async def websocket_endpoint(websocket: WebSocket):
 
                 payload = get_room_payload(room_id)
                 if payload:
-                    await broadcast({"type": "game_started", **payload}, room=room_id)
+                    await broadcast({"type": "game_started", "countdown": 3, **payload}, room=room_id)
+                asyncio.create_task(unlock_room_combat(room_id, room["roundId"]))
+
+            elif msg_type == "ping":
+                await send_personal(websocket, {
+                    "type": "pong",
+                    "ts": msg.get("ts"),
+                })
 
             elif msg_type == "leave_room":
                 await remove_player_from_room(player_id)
@@ -334,7 +372,7 @@ async def websocket_endpoint(websocket: WebSocket):
                 room_id = attacker.get("room")
                 room = rooms.get(room_id)
 
-                if not room or not room["started"]:
+                if not room or not room["started"] or not room.get("combatReady", False):
                     continue
                 if not target or target["hp"] <= 0:
                     continue
@@ -355,10 +393,13 @@ async def websocket_endpoint(websocket: WebSocket):
 
                     if room["scores"][attacker_team] >= room["targetScore"]:
                         room["started"] = False
+                        room["combatReady"] = False
                         room["winner"] = attacker_team
                         await broadcast({
                             "type": "match_ended",
                             "winner": attacker_team,
+                            "killerId": player_id,
+                            "victimId": target_id,
                             "scores": room["scores"],
                             "targetScore": room["targetScore"],
                             "players": room_players,

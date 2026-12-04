@@ -152,8 +152,12 @@ flowchart TD
 * **Dinamik Yerel Ağ Keşfi:** Sabit `localhost` yerine `window.location.hostname` kullanılarak telefon ve diğer bilgisayarların aynı Wi-Fi üzerinden `8000` portundaki WebSocket sunucusuna otomatik bağlanması sağlandı.
 * **Entity Interpolation (`Lerp`):** Sunucudan `30ms` aralıklarla gelen pozisyon güncellemeleri doğrudan ışınlama yerine her karede `mesh.position.lerp(targetPos, Math.min(1, 18 * delta))` ile yumuşatılarak `60/120 FPS` akıcılığı elde edildi.
 * **Delta Filtering (`lastSentState`):** Karakter hareket etmediğinde ve dönmediğinde ağa boşuna `move` paketi gönderilmez; böylece bant genişliği ve sunucu yükü minimize edilir.
-* **Takım Renkleri ve Vuruş Geri Bildirimi:** Kırmızı (`0xe63946`) ve Mavi (`0x2468ac`) takım modelleri vuruş anında `120ms` beyaza parlar ve ardından `mesh.userData.teamColor` üzerinden kendi takım rengine geri döner.
+* **Takım Renkleri, Paintball İzi ve Vuruş Geri Bildirimi:** Kırmızı (`0xe63946` / `0xee4b2b`) ve Mavi (`0x2468ac` / `0x4dabf7`) takımların karakterleri, lazer ışınları ve duvardaki paintball boya izleri takım rengiyle eşleşir; vurulan rakip `120ms` beyaza parlar.
 * **3B İsim Etiketleri (`THREE.Sprite` & `CanvasTexture` Billboard):** HTML5 2D `<canvas>` dokusu ile oluşturulan takım çerçeveli isim etiketleri her açıdan kameraya döner; `depthTest: true` sayesinde siper arkasında çömelince isim etiketi de duvar arkasında gizlenir ve çömelme (`scale.y = 0.6`) sırasında yazının basıklaşmaması için ters ölçekleme (`0.45 / mesh.scale.y`) uygulanır.
+* **Canlı Telemetri, Kill Feed, Dinamik Crosshair & `TAB` Skor Tablosu (`GameHUD.jsx` & `PauseScoreboard.jsx`):**
+  * WebSocket `ping/pong` paketleriyle `2sn`'de bir gecikme (`ms`) ve `requestAnimationFrame` döngüsüyle anlık `FPS` ölçülür.
+  * Her atışta nişangah kolları geçici olarak dışa açılır (`crosshairBloom`), `R` şarjör doldurmada nişangah altında `1.2sn`'lik ilerleme çubuğu dolar ve sağ üstte `4sn` ömürlü **Kill Feed** (`🔴 Killer 🔫 🔵 Victim`) akar.
+  * `TAB` tuşuna basılı tutulduğunda oyun durmadan `PauseScoreboard` yarı şeffaf önizleme modunda açılır; maç başlangıcında ise `combatReady` kilidiyle eşzamanlı `3.. 2.. 1.. BAŞLA!` geri sayımı çalışır.
 
 ### 7.3. 4 Aşamalı Lobi Akışı (`App.jsx`)
 

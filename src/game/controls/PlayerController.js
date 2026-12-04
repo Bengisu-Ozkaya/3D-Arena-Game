@@ -50,7 +50,7 @@ export class PlayerController {
         const gameKeys = new Set([
             'KeyW', 'KeyA', 'KeyS', 'KeyD',
             'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
-            'Space', 'KeyC', 'KeyR', 'ControlLeft', 'ControlRight'
+            'Space', 'KeyC', 'KeyR', 'ControlLeft', 'ControlRight', 'Tab'
         ]);
 
         this.onKeyDown = (e) => {

@@ -75,7 +75,7 @@ export class WeaponSystem {
         if (now - this.lastShotTime < this.fireRate) return; // 130ms dolmadıysa ateş etme!
         this.lastShotTime = now; // Son atış saatini güncelle
         this.ammo -= 1
-        this.onAmmoChange?.(this.ammo, this.reserveAmmo, this.isReloading);
+        this.onAmmoChange?.(this.ammo, this.reserveAmmo, this.isReloading, true);
 
         // Geri tepme (Recoil) efekti: Silahı 7cm geriye çekip 70ms sonra yerine oturt
         this.gun.position.z = -0.38;

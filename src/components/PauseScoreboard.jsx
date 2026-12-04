@@ -71,7 +71,8 @@ export function PauseScoreboard({
   copiedId,
   onCopyRoomId,
   onResumeMatch,
-  onLeaveRoom
+  onLeaveRoom,
+  isTabPreview = false
 }) {
   const roomPlayersList = Object.values(roomInfo.players || {})
   const redPlayers = roomPlayersList.filter((p) => p.team === 'red')
@@ -86,14 +87,15 @@ export function PauseScoreboard({
         top: '50%',
         left: '50%',
         transform: 'translate(-50%, -50%)',
-        zIndex: 35,
+        zIndex: isTabPreview ? 34 : 35,
         width: '92%',
         maxWidth: '540px',
         maxHeight: '92vh',
         overflowY: 'auto',
         touchAction: 'pan-y',
+        pointerEvents: isTabPreview ? 'none' : 'auto',
         padding: '18px 20px',
-        backgroundColor: 'rgba(16, 18, 26, 0.94)',
+        backgroundColor: isTabPreview ? 'rgba(16, 18, 26, 0.72)' : 'rgba(16, 18, 26, 0.94)',
         border: '1px solid rgba(255, 255, 255, 0.2)',
         borderRadius: '14px',
         backdropFilter: 'blur(10px)',
@@ -112,23 +114,40 @@ export function PauseScoreboard({
             🎯 Hedef: {roomInfo.targetScore}
           </div>
         </div>
-        <button
-          onClick={onCopyRoomId}
-          title="Oda ID'sini Kopyala"
-          style={{
-            padding: '5px 10px',
-            borderRadius: '6px',
-            border: '1px solid rgba(255,255,255,0.28)',
-            backgroundColor: 'rgba(255,255,255,0.1)',
-            color: '#00ff88',
-            fontFamily: 'monospace',
-            fontSize: '13px',
-            fontWeight: 'bold',
-            cursor: 'pointer'
-          }}
-        >
-          ODA ID: {roomInfo.roomId} {copiedId ? '✓' : '📋'}
-        </button>
+        {isTabPreview ? (
+          <div
+            style={{
+              padding: '5px 10px',
+              borderRadius: '6px',
+              border: '1px solid rgba(255,255,255,0.2)',
+              backgroundColor: 'rgba(255,255,255,0.08)',
+              color: '#00ff88',
+              fontFamily: 'monospace',
+              fontSize: '13px',
+              fontWeight: 'bold'
+            }}
+          >
+            ODA ID: {roomInfo.roomId}
+          </div>
+        ) : (
+          <button
+            onClick={onCopyRoomId}
+            title="Oda ID'sini Kopyala"
+            style={{
+              padding: '5px 10px',
+              borderRadius: '6px',
+              border: '1px solid rgba(255,255,255,0.28)',
+              backgroundColor: 'rgba(255,255,255,0.1)',
+              color: '#00ff88',
+              fontFamily: 'monospace',
+              fontSize: '13px',
+              fontWeight: 'bold',
+              cursor: 'pointer'
+            }}
+          >
+            ODA ID: {roomInfo.roomId} {copiedId ? '✓' : '📋'}
+          </button>
+        )}
       </div>
 
       {/* Total Takım Skoru */}
@@ -184,41 +203,47 @@ export function PauseScoreboard({
         />
       </div>
 
-      {/* Alt Aksiyon Butonları */}
-      <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-        <button
-          onClick={onLeaveRoom}
-          style={{
-            padding: '10px 14px',
-            borderRadius: '8px',
-            border: '1px solid rgba(255,82,82,0.45)',
-            backgroundColor: 'rgba(230, 57, 70, 0.22)',
-            color: '#fff',
-            fontSize: '14px',
-            fontWeight: 'bold',
-            cursor: 'pointer'
-          }}
-        >
-          🚪 Oyundan Ayrıl
-        </button>
+      {/* Alt Aksiyon Butonları (TAB önizlemesinde gizle, sadece ipucu göster) */}
+      {isTabPreview ? (
+        <div style={{ textAlign: 'center', fontSize: '12px', opacity: 0.75, fontFamily: 'monospace' }}>
+          TAB tuşunu bıraktığınızda kapanır
+        </div>
+      ) : (
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <button
+            onClick={onLeaveRoom}
+            style={{
+              padding: '10px 14px',
+              borderRadius: '8px',
+              border: '1px solid rgba(255,82,82,0.45)',
+              backgroundColor: 'rgba(230, 57, 70, 0.22)',
+              color: '#fff',
+              fontSize: '14px',
+              fontWeight: 'bold',
+              cursor: 'pointer'
+            }}
+          >
+            🚪 Oyundan Ayrıl
+          </button>
 
-        <button
-          onClick={onResumeMatch}
-          style={{
-            flex: 1,
-            padding: '11px',
-            borderRadius: '8px',
-            border: 'none',
-            backgroundColor: '#00e676',
-            color: '#111',
-            fontSize: '15px',
-            fontWeight: 'bold',
-            cursor: 'pointer'
-          }}
-        >
-          ▶️ Oyuna Dön
-        </button>
-      </div>
+          <button
+            onClick={onResumeMatch}
+            style={{
+              flex: 1,
+              padding: '11px',
+              borderRadius: '8px',
+              border: 'none',
+              backgroundColor: '#00e676',
+              color: '#111',
+              fontSize: '15px',
+              fontWeight: 'bold',
+              cursor: 'pointer'
+            }}
+          >
+            ▶️ Oyuna Dön
+          </button>
+        </div>
+      )}
     </div>
   )
 }

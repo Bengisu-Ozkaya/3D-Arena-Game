@@ -18,6 +18,7 @@ export class NetworkManager {
         this.lastSendTime = 0;
         this.sendRate = 30; // 30ms (saniyede ~33 paket)
         this.lastSentState = null; // Duran oyuncunun boşuna paket atmaması için
+        this.pingInterval = null; // 2 saniyede bir ping ölçümü için
 
         this.connect();
     }
@@ -34,13 +35,23 @@ export class NetworkManager {
                 this.pendingMessage = null;
                 this.ws.send(JSON.stringify(payload));
             }
+            this.ws.send(JSON.stringify({ type: 'ping', ts: performance.now() }));
+            clearInterval(this.pingInterval);
+            this.pingInterval = setInterval(() => {
+                if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+                    this.ws.send(JSON.stringify({ type: 'ping', ts: performance.now() }));
+                }
+            }, 2000);
         };
 
         // Sunucudan gelen mesajları dinle:
         this.ws.onmessage = (event) => {
             const msg = JSON.parse(event.data);
 
-            if (msg.type === 'init') {
+            if (msg.type === 'pong') {
+                const ping = Math.max(1, Math.round(performance.now() - msg.ts));
+                this.onStatsChange?.({ ping });
+            } else if (msg.type === 'init') {
                 this.myId = msg.id;
                 this.onLobbyChange?.({ myId: msg.id });
             } else if (msg.type === 'room_error') {
@@ -149,6 +160,7 @@ export class NetworkManager {
                     roomName: msg.roomName,
                     hostId: msg.hostId,
                     started: true,
+                    countdown: msg.countdown ?? 3,
                     targetScore: msg.targetScore,
                     scores: msg.scores,
                     players: msg.players,
@@ -191,14 +203,25 @@ export class NetworkManager {
                     if (mesh) mesh.visible = false;
                 }
 
+                const killer = msg.players?.[msg.killerId];
+                const victim = msg.players?.[msg.victimId];
+                const killEvent = killer && victim ? {
+                    id: `${Date.now()}-${Math.random()}`,
+                    killerName: killer.name,
+                    killerTeam: killer.team,
+                    victimName: victim.name,
+                    victimTeam: victim.team
+                } : null;
+
                 const me = msg.players[this.myId];
-                if (me) {
+                if (me || killEvent) {
                     this.onStatsChange?.({
-                        hp: me.hp,
-                        kills: me.kills,
-                        deaths: me.deaths,
+                        hp: me?.hp,
+                        kills: me?.kills,
+                        deaths: me?.deaths,
                         damaged: msg.victimId === this.myId,
-                        isDead: msg.victimId === this.myId
+                        isDead: msg.victimId === this.myId,
+                        killEvent
                     });
                 }
 
@@ -211,7 +234,18 @@ export class NetworkManager {
             } else if (msg.type === 'match_ended') {
                 this.playerController.setEnabled(false);
                 this.weaponSystem?.stopFiring();
-                this.onStatsChange?.({ isDead: false, damaged: false });
+
+                const killer = msg.players?.[msg.killerId];
+                const victim = msg.players?.[msg.victimId];
+                const killEvent = killer && victim ? {
+                    id: `${Date.now()}-${Math.random()}`,
+                    killerName: killer.name,
+                    killerTeam: killer.team,
+                    victimName: victim.name,
+                    victimTeam: victim.team
+                } : null;
+
+                this.onStatsChange?.({ isDead: false, damaged: false, killEvent });
 
                 this.onLobbyChange?.({
                     started: false,
@@ -432,6 +466,10 @@ export class NetworkManager {
         this.sendSafe({ type: 'switch_team', team });
     }
 
+    updateTargetScore(targetScore) {
+        this.sendSafe({ type: 'update_target_score', targetScore });
+    }
+
     startGame() {
         this.sendSafe({ type: 'start_game' });
     }
@@ -508,6 +546,7 @@ export class NetworkManager {
     }
 
     dispose() {
+        clearInterval(this.pingInterval);
         if (this.ws) {
             this.ws.close();
         }

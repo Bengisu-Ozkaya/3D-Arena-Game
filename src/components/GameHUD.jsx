@@ -26,6 +26,12 @@ export function GameHUD({
   respawnTimer,
   matchResult,
   isHost,
+  fps,
+  ping,
+  killFeed = [],
+  crosshairBloom,
+  reloadSeq,
+  matchCountdown,
   onPause,
   onToggleFullscreen,
   onJump,
@@ -42,6 +48,15 @@ export function GameHUD({
   const matchPlayers = matchResult
     ? Object.values(matchResult.players || {}).sort((a, b) => (b.kills ?? 0) - (a.kills ?? 0))
     : []
+
+  const gap = crosshairBloom ? 9 : 3
+  const armBase = {
+    position: 'absolute',
+    backgroundColor: '#00ff88',
+    boxShadow: '0 0 2px #000',
+    transition: 'all 0.08s ease-out'
+  }
+  const pingColor = ping === null ? '#aaa' : ping < 60 ? '#00e676' : ping < 120 ? '#ffd43b' : '#ff6b6b'
 
   return (
     <>
@@ -90,7 +105,35 @@ export function GameHUD({
         </button>
       )}
 
-      {/* Crosshair (Nişangah) */}
+      {/* Anlık FPS ve Ping Göstergesi */}
+      {isRunning && (
+        <div
+          style={{
+            position: 'absolute',
+            top: '62px',
+            left: '20px',
+            padding: '5px 10px',
+            backgroundColor: 'rgba(0, 0, 0, 0.58)',
+            border: '1px solid rgba(255, 255, 255, 0.22)',
+            borderRadius: '6px',
+            fontFamily: 'monospace',
+            fontSize: '12px',
+            fontWeight: 'bold',
+            color: '#fff',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            pointerEvents: 'none',
+            zIndex: 20
+          }}
+        >
+          <span style={{ color: fps >= 50 ? '#00ff88' : '#ffd43b' }}>{fps} FPS</span>
+          <span style={{ opacity: 0.35 }}>|</span>
+          <span style={{ color: pingColor }}>{ping !== null ? `${ping} ms` : '-- ms'}</span>
+        </div>
+      )}
+
+      {/* Dinamik Crosshair (Ateş edince açılır) */}
       {isRunning && (
         <div
           style={{
@@ -98,14 +141,79 @@ export function GameHUD({
             top: '50%',
             left: '50%',
             transform: 'translate(-50%, -50%)',
-            width: '16px',
-            height: '16px',
+            width: '36px',
+            height: '36px',
             pointerEvents: 'none',
             zIndex: 20
           }}
         >
-          <div style={{ position: 'absolute', left: '7px', top: '0', width: '2px', height: '16px', backgroundColor: '#00ff88', boxShadow: '0 0 2px black' }} />
-          <div style={{ position: 'absolute', left: '0', top: '7px', width: '16px', height: '2px', backgroundColor: '#00ff88', boxShadow: '0 0 2px black' }} />
+          <div style={{ ...armBase, left: '17px', top: '17px', width: '2px', height: '2px' }} />
+          <div style={{ ...armBase, left: '17px', top: `${18 - gap - 8}px`, width: '2px', height: '8px' }} />
+          <div style={{ ...armBase, left: '17px', top: `${18 + gap}px`, width: '2px', height: '8px' }} />
+          <div style={{ ...armBase, top: '17px', left: `${18 - gap - 8}px`, width: '8px', height: '2px' }} />
+          <div style={{ ...armBase, top: '17px', left: `${18 + gap}px`, width: '8px', height: '2px' }} />
+        </div>
+      )}
+
+      {/* Şarjör Dolum İlerleme Çubuğu (1.2sn) */}
+      {isRunning && ammoInfo.isReloading && (
+        <div
+          style={{
+            position: 'absolute',
+            top: 'calc(50% + 28px)',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            width: '96px',
+            pointerEvents: 'none',
+            zIndex: 22
+          }}
+        >
+          <div style={{ fontSize: '10px', color: '#ffd43b', fontFamily: 'monospace', fontWeight: 'bold', textAlign: 'center', marginBottom: '3px', textShadow: '0 1px 2px #000' }}>
+            DOLDURULUYOR...
+          </div>
+          <div style={{ width: '100%', height: '6px', backgroundColor: 'rgba(0,0,0,0.65)', border: '1px solid rgba(255,255,255,0.35)', borderRadius: '4px', overflow: 'hidden' }}>
+            <div
+              key={reloadSeq}
+              style={{
+                height: '100%',
+                backgroundColor: '#00ff88',
+                animation: 'reloadFill 1.2s linear forwards'
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Maç Başlangıcı 3.. 2.. 1.. BAŞLA! Geri Sayımı */}
+      {isRunning && matchCountdown !== null && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            pointerEvents: 'none',
+            zIndex: 32
+          }}
+        >
+          <div
+            style={{
+              fontSize: matchCountdown === 'BAŞLA!' ? '64px' : '82px',
+              fontWeight: 'bold',
+              fontFamily: 'monospace',
+              color: matchCountdown === 'BAŞLA!' ? '#00ff88' : '#ffd43b',
+              textShadow: '0 4px 18px rgba(0, 0, 0, 0.85)'
+            }}
+          >
+            {matchCountdown}
+          </div>
+          {matchCountdown !== 'BAŞLA!' && (
+            <div style={{ fontSize: '16px', fontFamily: 'monospace', fontWeight: 'bold', color: '#fff', textShadow: '0 2px 6px #000' }}>
+              HAZIRLAN!
+            </div>
+          )}
         </div>
       )}
 
@@ -192,6 +300,50 @@ export function GameHUD({
           }}
         >
           {ammoInfo.isReloading ? 'DOLDURULUYOR...' : `🔫 ${ammoInfo.ammo} / ${ammoInfo.max}`}
+        </div>
+      )}
+
+      {/* Canlı Kill Feed (Öldürme Akışı - 4sn sonra otomatik kaybolur) */}
+      {isRunning && killFeed.length > 0 && (
+        <div
+          style={{
+            position: 'absolute',
+            top: '76px',
+            right: '25px',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'flex-end',
+            gap: '6px',
+            pointerEvents: 'none',
+            zIndex: 25
+          }}
+        >
+          {killFeed.map((item) => (
+            <div
+              key={item.id}
+              style={{
+                padding: '5px 10px',
+                borderRadius: '6px',
+                backgroundColor: 'rgba(0, 0, 0, 0.65)',
+                border: '1px solid rgba(255, 255, 255, 0.2)',
+                fontFamily: 'sans-serif',
+                fontSize: '13px',
+                fontWeight: 'bold',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                boxShadow: '0 2px 8px rgba(0,0,0,0.4)'
+              }}
+            >
+              <span style={{ color: item.killerTeam === 'blue' ? '#74c0fc' : '#ff8787' }}>
+                {item.killerTeam === 'blue' ? '🔵' : '🔴'} {item.killerName}
+              </span>
+              <span style={{ opacity: 0.8 }}>🔫</span>
+              <span style={{ color: item.victimTeam === 'blue' ? '#74c0fc' : '#ff8787' }}>
+                {item.victimTeam === 'blue' ? '🔵' : '🔴'} {item.victimName}
+              </span>
+            </div>
+          ))}
         </div>
       )}
 
@@ -402,7 +554,7 @@ export function GameHUD({
                     {p.id === roomInfo.myId ? ' (Sen)' : ''}
                   </span>
                   <span style={{ fontFamily: 'monospace', opacity: 0.9 }}>
-                    {p.kills ?? 0} K / {p.deaths ?? 0} D
+                    {p.kills ?? 0} Öldürme / {p.deaths ?? 0} Ölüm
                   </span>
                 </div>
               ))}

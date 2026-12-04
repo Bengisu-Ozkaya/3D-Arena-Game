@@ -23,11 +23,24 @@ function App() {
   // Mermi sayısı
   const [ammoInfo, setAmmoInfo] = useState({ ammo: 30, max: 90, isReloading: false })
 
-  // Hasar Alma, Respawn
+  // Hasar Alma, Respawn ve Geri Sayım
   const [playerStats, setPlayerStats] = useState({ hp: 100, kills: 0, deaths: 0 })
   const [damageFlash, setDamageFlash] = useState(false)
   const [respawnTimer, setRespawnTimer] = useState(0) // 0 = hayatta, 3/2/1 = ölü geri sayım
   const respawnTimersRef = useRef([])
+
+  // FPS, Ping, Kill Feed, Dinamik Crosshair & Şarjör Barı, TAB Skor, Maç Başlangıç Sayacı
+  const [fps, setFps] = useState(60)
+  const [ping, setPing] = useState(null)
+  const [killFeed, setKillFeed] = useState([])
+  const [crosshairBloom, setCrosshairBloom] = useState(false)
+  const [reloadSeq, setReloadSeq] = useState(0)
+  const [isTabScoreboardOpen, setIsTabScoreboardOpen] = useState(false)
+  const [matchCountdown, setMatchCountdown] = useState(null) // 3, 2, 1, 'BAŞLA!', null
+  const isCountdownActiveRef = useRef(false)
+  const countdownTimersRef = useRef([])
+  const bloomTimerRef = useRef(null)
+  const prevReloadingRef = useRef(false)
 
   // Lobi ekranı akışı ('menu' | 'create' | 'join' | 'lobby')
   const [lobbyStep, setLobbyStep] = useState('menu')
@@ -54,6 +67,30 @@ function App() {
     respawnTimersRef.current.forEach((id) => clearTimeout(id))
     respawnTimersRef.current = []
     setRespawnTimer(0)
+  }
+
+  const clearMatchCountdown = () => {
+    countdownTimersRef.current.forEach((id) => clearTimeout(id))
+    countdownTimersRef.current = []
+    isCountdownActiveRef.current = false
+    setMatchCountdown(null)
+  }
+
+  const startMatchCountdown = (seconds = 3) => {
+    clearMatchCountdown()
+    isCountdownActiveRef.current = true
+    setMatchCountdown(seconds)
+    startMatchLocally()
+
+    countdownTimersRef.current = [
+      setTimeout(() => setMatchCountdown(2), 1000),
+      setTimeout(() => setMatchCountdown(1), 2000),
+      setTimeout(() => {
+        isCountdownActiveRef.current = false
+        setMatchCountdown('BAŞLA!')
+      }, 3000),
+      setTimeout(() => setMatchCountdown(null), 3700)
+    ]
   }
 
   // Oyuna girilen cihazın pc/telefon olduğunu söyler
@@ -84,6 +121,7 @@ function App() {
   const pauseMatch = () => {
     SetIsRunning(false)
     isRunningAnimRef.current = false
+    setIsTabScoreboardOpen(false)
     playerControllerRef.current?.setEnabled(false)
     weaponSystemRef.current?.stopFiring()
   }
@@ -111,6 +149,8 @@ function App() {
   const handleLeaveRoom = () => {
     pauseMatch()
     clearRespawnCountdown()
+    clearMatchCountdown()
+    setKillFeed([])
     setMatchResult(null)
     networkManagerRef.current?.leaveRoom()
     setRoomInfo((prev) => ({
@@ -172,8 +212,19 @@ function App() {
     playerControllerRef.current = playerController
 
     // 7. Silah Sistemi oluşturma
-    const weaponSystem = new WeaponSystem(scene, camera, arenaMap, (ammo, max, isReloading) => {
+    const weaponSystem = new WeaponSystem(scene, camera, arenaMap, (ammo, max, isReloading, didShoot) => {
       setAmmoInfo({ ammo, max, isReloading })
+
+      if (didShoot) {
+        setCrosshairBloom(true)
+        clearTimeout(bloomTimerRef.current)
+        bloomTimerRef.current = setTimeout(() => setCrosshairBloom(false), 95)
+      }
+
+      if (isReloading && !prevReloadingRef.current) {
+        setReloadSeq((n) => n + 1)
+      }
+      prevReloadingRef.current = isReloading
     })
     weaponSystemRef.current = weaponSystem
 
@@ -185,6 +236,15 @@ function App() {
       playerController,
       weaponSystem,
       (stats) => {
+        if (stats.ping !== undefined) {
+          setPing(stats.ping)
+        }
+        if (stats.killEvent) {
+          setKillFeed((prev) => [stats.killEvent, ...prev].slice(0, 5))
+          setTimeout(() => {
+            setKillFeed((prev) => prev.filter((item) => item.id !== stats.killEvent.id))
+          }, 4000)
+        }
         setPlayerStats((prev) => ({
           hp: stats.hp ?? prev.hp,
           kills: stats.kills ?? prev.kills,
@@ -230,10 +290,12 @@ function App() {
         } else if (info.event === 'game_started') {
           setLobbyError('')
           clearRespawnCountdown()
+          setKillFeed([])
           setMatchResult(null)
           setLobbyStep('lobby')
-          startMatchLocally()
+          startMatchCountdown(info.countdown ?? 3)
         } else if (info.event === 'match_ended') {
+          clearMatchCountdown()
           pauseMatch()
           clearRespawnCountdown()
           setMatchResult({
@@ -249,8 +311,14 @@ function App() {
     networkManagerRef.current = networkManager
 
     const handlePointerDown = (e) => {
-      // Sadece bilgisayar faresi (mouse) Sol Tık (button === 0) yaptığında ateş et!
-      if (e.pointerType === 'mouse' && e.button === 0 && isRunningAnimRef.current && playerController.controls.isLocked) {
+      // Sadece bilgisayar faresi (mouse) Sol Tık (button === 0) yaptığında ve geri sayım bittiyse ateş et!
+      if (
+        e.pointerType === 'mouse' &&
+        e.button === 0 &&
+        isRunningAnimRef.current &&
+        !isCountdownActiveRef.current &&
+        playerController.controls.isLocked
+      ) {
         weaponSystem.startFiring()
       }
     }
@@ -264,11 +332,31 @@ function App() {
     window.addEventListener('pointerdown', handlePointerDown)
     window.addEventListener('pointerup', handlePointerUp)
 
-    // Reload işlemi
+    // Reload ve TAB Anlık Skor Tablosu tuşları
     const handleReloadKey = (e) => {
-      if (e.code === 'KeyR' && isRunningAnimRef.current) weaponSystem.reload()
+      if (e.code === 'KeyR' && isRunningAnimRef.current && !isCountdownActiveRef.current) {
+        weaponSystem.reload()
+      }
     }
+    const handleTabDown = (e) => {
+      if (e.code === 'Tab' && isRunningAnimRef.current) {
+        e.preventDefault()
+        setIsTabScoreboardOpen(true)
+      }
+    }
+    const handleTabUp = (e) => {
+      if (e.code === 'Tab') {
+        setIsTabScoreboardOpen(false)
+      }
+    }
+    const handleWindowBlur = () => {
+      setIsTabScoreboardOpen(false)
+    }
+
     window.addEventListener('keydown', handleReloadKey)
+    window.addEventListener('keydown', handleTabDown, { capture: true })
+    window.addEventListener('keyup', handleTabUp)
+    window.addEventListener('blur', handleWindowBlur)
 
     // Tam ekranda tarayıcının Ctrl+W (sekme kapatma) kısayolunu bile oyuna yönlendirir (Keyboard Lock API):
     const handleFullscreenChange = () => {
@@ -307,12 +395,22 @@ function App() {
 
     let animationFrameId
     const clock = new THREE.Clock() // ekran hızları değişse de aynı hızda hareket için
+    let frameCount = 0
+    let lastFpsTime = performance.now()
 
     const animate = () => {
       animationFrameId = requestAnimationFrame(animate)
       const delta = clock.getDelta() // İki kare arasında geçen saniye (Örn: 60Hz'de 0.016sn, 120Hz'de 0.008sn)
 
-      if (isRunningAnimRef.current) {
+      frameCount += 1
+      const nowPerf = performance.now()
+      if (nowPerf - lastFpsTime >= 500) {
+        setFps(Math.round((frameCount * 1000) / (nowPerf - lastFpsTime)))
+        frameCount = 0
+        lastFpsTime = nowPerf
+      }
+
+      if (isRunningAnimRef.current && !isCountdownActiveRef.current) {
         playerController.update(delta)
         weaponSystem.update()
       }
@@ -326,9 +424,15 @@ function App() {
     // useEffect'in temizleme fonksiyonu:
     return () => {
       cancelAnimationFrame(animationFrameId)
+      clearRespawnCountdown()
+      clearMatchCountdown()
+      clearTimeout(bloomTimerRef.current)
       window.removeEventListener('pointerdown', handlePointerDown)
       window.removeEventListener('pointerup', handlePointerUp)
       window.removeEventListener('keydown', handleReloadKey)
+      window.removeEventListener('keydown', handleTabDown, { capture: true })
+      window.removeEventListener('keyup', handleTabUp)
+      window.removeEventListener('blur', handleWindowBlur)
       document.removeEventListener('fullscreenchange', handleFullscreenChange)
       window.removeEventListener('beforeunload', handleBeforeUnload)
       navigator.keyboard?.unlock?.()
@@ -404,12 +508,21 @@ function App() {
             onLeaveRoom={handleLeaveRoom}
             onCopyRoomId={handleCopyRoomId}
             onSwitchTeam={(t) => networkManagerRef.current?.switchTeam(t)}
+            onUpdateTargetScore={(score) => networkManagerRef.current?.updateTargetScore(score)}
             onStartGame={() => {
               networkManagerRef.current?.startGame()
               lockDesktopPointer()
             }}
           />
         )
+      )}
+
+      {/* Maç Sırasında TAB'a Basılı Tutunca Açılan Yarı Şeffaf Skor Tablosu */}
+      {isRunning && isTabScoreboardOpen && !matchResult && (
+        <PauseScoreboard
+          roomInfo={roomInfo}
+          isTabPreview={true}
+        />
       )}
 
       {/* Oyun İçi HUD, Mobil Kontroller ve Maç Sonu Ekranı */}
@@ -423,13 +536,19 @@ function App() {
         respawnTimer={respawnTimer}
         matchResult={matchResult}
         isHost={Boolean(roomInfo.myId && roomInfo.hostId === roomInfo.myId)}
+        fps={fps}
+        ping={ping}
+        killFeed={killFeed}
+        crosshairBloom={crosshairBloom}
+        reloadSeq={reloadSeq}
+        matchCountdown={matchCountdown}
         onPause={pauseMatch}
         onToggleFullscreen={toggleFullscreen}
-        onJump={() => playerControllerRef.current?.jump()}
-        onToggleCrouch={() => playerControllerRef.current?.toggleCrouch()}
-        onStartFiring={() => weaponSystemRef.current?.startFiring()}
+        onJump={() => { if (!isCountdownActiveRef.current) playerControllerRef.current?.jump() }}
+        onToggleCrouch={() => { if (!isCountdownActiveRef.current) playerControllerRef.current?.toggleCrouch() }}
+        onStartFiring={() => { if (!isCountdownActiveRef.current) weaponSystemRef.current?.startFiring() }}
         onStopFiring={() => weaponSystemRef.current?.stopFiring()}
-        onReload={() => weaponSystemRef.current?.reload()}
+        onReload={() => { if (!isCountdownActiveRef.current) weaponSystemRef.current?.reload() }}
         onPlayAgain={() => {
           networkManagerRef.current?.startGame()
           lockDesktopPointer()

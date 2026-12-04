@@ -119,6 +119,7 @@ export function LobbyModal({
   onLeaveRoom,
   onCopyRoomId,
   onSwitchTeam,
+  onUpdateTargetScore,
   onStartGame
 }) {
   const roomPlayersList = Object.values(roomInfo.players || {})
@@ -386,6 +387,35 @@ export function LobbyModal({
               ODA ID: {roomInfo.roomId} {copiedId ? '✓' : '📋'}
             </button>
           </div>
+
+          {/* Sadece Oda Kurucusu (Admin) Lobiye Dönünce Hedef Skoru Değiştirebilir */}
+          {isHost && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap', marginBottom: '12px' }}>
+              <span style={{ fontSize: '11px', opacity: 0.75, marginRight: '2px' }}>🎯 Hedef Değiştir:</span>
+              {TARGET_SCORE_OPTIONS.map((opt) => {
+                const active = roomInfo.targetScore === opt.value
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => onUpdateTargetScore(opt.value)}
+                    style={{
+                      padding: '4px 8px',
+                      borderRadius: '6px',
+                      border: active ? '1.5px solid #ffd43b' : '1px solid rgba(255,255,255,0.2)',
+                      backgroundColor: active ? 'rgba(255, 212, 59, 0.22)' : 'rgba(255,255,255,0.06)',
+                      color: active ? '#ffd43b' : '#ddd',
+                      fontSize: '11px',
+                      fontWeight: 'bold',
+                      cursor: active ? 'default' : 'pointer'
+                    }}
+                  >
+                    {opt.value === 5 ? '⚡5' : opt.value}
+                  </button>
+                )
+              })}
+            </div>
+          )}
 
           {/* İki Sütunlu Takım Listesi: Sol = Kırmızı, Sağ = Mavi */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '14px' }}>
