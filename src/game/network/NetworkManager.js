@@ -165,7 +165,9 @@ export class NetworkManager {
             } else if (msg.type === 'player_left') {
                 this.removeRemotePlayer(msg.id);
             } else if (msg.type === 'player_shot') {
-                this.weaponSystem?.createRemoteShot(msg.start, msg.end, msg.normal);
+                const shooter = this.remotePlayers[msg.id];
+                const shotColor = shooter?.userData.playerTeam === 'blue' ? 0x4dabf7 : 0xee4b2b;
+                this.weaponSystem?.createRemoteShot(msg.start, msg.end, msg.normal, shotColor);
             } else if (msg.type === 'player_damaged') {
                 if (msg.targetId === this.myId) {
                     // Biz vurulduk! Canımızı güncelle ve ekranı kırmızı parlat:
@@ -255,6 +257,9 @@ export class NetworkManager {
     applyLocalSpawn(p) {
         if (!p) return;
         const teamColor = p.team === 'blue' ? 0x2468ac : 0xe63946;
+        if (this.weaponSystem) {
+            this.weaponSystem.teamColor = p.team === 'blue' ? 0x4dabf7 : 0xee4b2b;
+        }
         this.player.material.color.setHex(teamColor);
         this.player.position.set(p.x, p.y, p.z);
         this.camera.position.set(p.x, p.y + 0.7, p.z);

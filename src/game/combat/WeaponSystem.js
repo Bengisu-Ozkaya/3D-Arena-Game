@@ -22,6 +22,8 @@ export class WeaponSystem {
         this.isReloading = false
         this.reserveAmmo = 90; // Cebimizdeki yedek mermi sayısı
 
+        this.teamColor = 0xee4b2b; // Kendi takım rengimiz (varsayılan kırmızı)
+
         this.initGun()
 
         this.bulletHoles = [];     // Duvardaki mermi deliklerini tutan liste
@@ -169,7 +171,7 @@ export class WeaponSystem {
         }
     }
 
-    createTracer(endPoint, customStartPoint = null) {
+    createTracer(endPoint, customStartPoint = null, color = this.teamColor) {
         const startPoint = new THREE.Vector3();
         if (customStartPoint) {
             startPoint.set(customStartPoint.x, customStartPoint.y, customStartPoint.z);
@@ -179,7 +181,7 @@ export class WeaponSystem {
 
         // İki nokta arasına çizgi geometrisi oluştur
         const geometry = new THREE.BufferGeometry().setFromPoints([startPoint, endPoint]);
-        const material = new THREE.LineBasicMaterial({ color: 0xee4b2b }); // Kırmızı mermi izi
+        const material = new THREE.LineBasicMaterial({ color });
         const tracerLine = new THREE.Line(geometry, material);
 
         this.scene.add(tracerLine);
@@ -192,10 +194,10 @@ export class WeaponSystem {
         }, 60);
     }
 
-    createBulletHole(hit) {
+    createBulletHole(hit, color = this.teamColor) {
         // 6cm yarıçapında küçük koyu siyah mermi izi dairesi
-        const holeGeo = new THREE.CircleGeometry(0.06, 8);
-        const holeMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
+        const holeGeo = new THREE.CircleGeometry(0.11, 12);
+        const holeMat = new THREE.MeshBasicMaterial({ color });
         const hole = new THREE.Mesh(holeGeo, holeMat);
 
         // Çarptığımız yüzeyin dünya uzayındaki bakış yönünü (Normal) al:
@@ -219,18 +221,18 @@ export class WeaponSystem {
         }
     }
 
-    createRemoteShot(start, end, normal) {
+    createRemoteShot(start, end, normal, color = 0xee4b2b) {
         const endVec = new THREE.Vector3(end.x, end.y, end.z);
-        this.createTracer(endVec, start);
+        this.createTracer(endVec, start, color);
 
         // Eğer mermi bir duvara/zemine çarptıysa (normal varsa) karşı ekranda da mermi deliği aç!
         if (normal) {
             const normVec = new THREE.Vector3(normal.x, normal.y, normal.z);
-            const holeGeo = new THREE.CircleGeometry(0.06, 8);
-            const holeMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
+            const holeGeo = new THREE.CircleGeometry(0.11, 12);
+            const holeMat = new THREE.MeshBasicMaterial({ color });
             const hole = new THREE.Mesh(holeGeo, holeMat);
 
-            hole.position.copy(endVec).addScaledVector(normVec, 0.005);
+            hole.position.copy(endVec).addScaledVector(normVec, 0.005 + Math.random() * 0.004);
             hole.lookAt(endVec.clone().add(normVec));
 
             this.scene.add(hole);
