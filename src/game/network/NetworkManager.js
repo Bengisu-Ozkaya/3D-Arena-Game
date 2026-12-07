@@ -187,9 +187,10 @@ export class NetworkManager {
                     this.soundManager?.playDamage();
                     this.onStatsChange?.({ hp: msg.hp, damaged: true });
                 } else {
-                    // Sunucu vuruşumuzu onayladıysa isabet (hitmarker) sesi çal:
+                    // Sunucu vuruşumuzu onayladıysa isabet (hitmarker) sesi ve × işareti tetikle:
                     if (msg.attackerId === this.myId) {
                         this.soundManager?.playHitmarker();
+                        this.onStatsChange?.({ hitmarker: 'hit' });
                     }
                     // Rakip vuruldu! 3B gövdesini 120ms beyaza parlat (Vuruş hissi):
                     const mesh = this.remotePlayers[msg.targetId];
@@ -231,6 +232,7 @@ export class NetworkManager {
                         deaths: me?.deaths,
                         damaged: msg.victimId === this.myId,
                         isDead: msg.victimId === this.myId,
+                        hitmarker: msg.killerId === this.myId ? 'kill' : undefined,
                         killEvent
                     });
                 }
@@ -255,7 +257,12 @@ export class NetworkManager {
                     victimTeam: victim.team
                 } : null;
 
-                this.onStatsChange?.({ isDead: false, damaged: false, killEvent });
+                this.onStatsChange?.({
+                    isDead: false,
+                    damaged: false,
+                    hitmarker: msg.killerId === this.myId ? 'kill' : undefined,
+                    killEvent
+                });
 
                 const meEnd = msg.players?.[this.myId];
                 if (meEnd) {

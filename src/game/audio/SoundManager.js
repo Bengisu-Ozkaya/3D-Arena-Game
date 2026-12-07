@@ -12,11 +12,15 @@ export class SoundManager {
         this.defaultVolume = 0.45;
         this.lastEmptyClickTime = 0;
         this.reloadTimer = null;
+        this.keepAliveOsc = null;
+        this.keepAliveGain = null;
+        this.keepAliveVolume = 0.00006; // -84 dB @ 18 Hz: kulak duymaz ama Windows/Bluetooth ses kartını uyanık tutar
+        this.tabHidden = false;
     }
 
     /**
      * Tarayıcıların Autoplay (otomatik ses çalma) engelini aşmak için
-     * AudioContext'i ilk kullanıcı etkileşiminde tembel (lazy) oluşturur ve uyandırır.
+     * AudioContext'i düşük gecikmeyle (interactive) oluşturur ve uyandırır.
      */
     ensureContext() {
         if (this.muted) return null;
@@ -25,11 +29,17 @@ export class SoundManager {
             const AudioCtx = window.AudioContext || window.webkitAudioContext;
             if (!AudioCtx) return null;
 
-            this.ctx = new AudioCtx();
+            try {
+                this.ctx = new AudioCtx({ latencyHint: 'interactive' });
+            } catch {
+                this.ctx = new AudioCtx();
+            }
+
             this.masterGain = this.ctx.createGain();
             this.masterGain.gain.value = this.defaultVolume;
             this.masterGain.connect(this.ctx.destination);
             this.noiseBuffer = this.createNoiseBuffer(0.25);
+            this.startKeepAlive();
         }
 
         if (this.ctx.state === 'suspended') {
@@ -37,6 +47,53 @@ export class SoundManager {
         }
 
         return this.ctx;
+    }
+
+    /** Ses donanımının uyku moduna geçip ilk atışı yutmasını önleyen duyulmaz sinyal */
+    startKeepAlive() {
+        if (!this.ctx || this.keepAliveOsc) return;
+
+        try {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+
+            osc.type = 'sine';
+            osc.frequency.value = 18;
+            gain.gain.value = (this.muted || this.tabHidden) ? 0 : this.keepAliveVolume;
+
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start();
+
+            this.keepAliveOsc = osc;
+            this.keepAliveGain = gain;
+        } catch {
+            this.keepAliveOsc = null;
+            this.keepAliveGain = null;
+        }
+    }
+
+    updateKeepAliveGain() {
+        if (this.keepAliveGain && this.ctx) {
+            const target = (this.muted || this.tabHidden) ? 0 : this.keepAliveVolume;
+            this.keepAliveGain.gain.setValueAtTime(target, this.ctx.currentTime);
+        }
+    }
+
+    /** İlk kullanıcı etkileşiminde (lobi tıklaması/tuş) ses motorunu önceden uyandırır */
+    unlock() {
+        if (this.muted) return;
+        if (this.ctx && this.ctx.state === 'running') return;
+        this.ensureContext();
+    }
+
+    /** Sekme arka plana atıldığında canlı tutma sinyalini susturur, dönünce uyandırır */
+    setTabHidden(hidden) {
+        this.tabHidden = Boolean(hidden);
+        if (!this.tabHidden && !this.muted && this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => { });
+        }
+        this.updateKeepAliveGain();
     }
 
     /**
@@ -56,9 +113,13 @@ export class SoundManager {
 
     setMuted(muted) {
         this.muted = Boolean(muted);
+        if (!this.muted) {
+            this.ensureContext();
+        }
         if (this.masterGain && this.ctx) {
             this.masterGain.gain.setValueAtTime(this.muted ? 0 : this.defaultVolume, this.ctx.currentTime);
         }
+        this.updateKeepAliveGain();
     }
 
     /** Ortak osilatör (ton) sentezleyici yardımcısı */
@@ -189,6 +250,13 @@ export class SoundManager {
 
     dispose() {
         clearTimeout(this.reloadTimer);
+        try {
+            this.keepAliveOsc?.stop();
+            this.keepAliveOsc?.disconnect();
+            this.keepAliveGain?.disconnect();
+        } catch { }
+        this.keepAliveOsc = null;
+        this.keepAliveGain = null;
         if (this.ctx && this.ctx.state !== 'closed') {
             this.ctx.close().catch(() => { });
         }

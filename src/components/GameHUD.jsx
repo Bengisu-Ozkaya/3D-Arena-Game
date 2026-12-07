@@ -30,6 +30,7 @@ export function GameHUD({
   ping,
   killFeed = [],
   crosshairBloom,
+  hitmarker,
   reloadSeq,
   matchCountdown,
   isMuted,
@@ -180,6 +181,46 @@ export function GameHUD({
           <div style={{ ...armBase, left: '17px', top: `${18 + gap}px`, width: '2px', height: '8px' }} />
           <div style={{ ...armBase, top: '17px', left: `${18 - gap - 8}px`, width: '8px', height: '2px' }} />
           <div style={{ ...armBase, top: '17px', left: `${18 + gap}px`, width: '8px', height: '2px' }} />
+        </div>
+      )}
+
+      {/* Hitmarker (Vuruş: Beyaz 120ms | Öldürme: Kırmızı 220ms ×) */}
+      {isRunning && hitmarker && (
+        <div
+          style={{
+            position: 'absolute',
+            top: '50%',
+            left: '50%',
+            transform: 'translate(-50%, -50%)',
+            width: '28px',
+            height: '28px',
+            pointerEvents: 'none',
+            zIndex: 21
+          }}
+        >
+          {[
+            { top: '3px', left: '3px', rot: '45deg' },
+            { top: '3px', right: '3px', rot: '-45deg' },
+            { bottom: '3px', left: '3px', rot: '-45deg' },
+            { bottom: '3px', right: '3px', rot: '45deg' }
+          ].map((tick, idx) => (
+            <div
+              key={idx}
+              style={{
+                position: 'absolute',
+                top: tick.top,
+                bottom: tick.bottom,
+                left: tick.left,
+                right: tick.right,
+                width: '2px',
+                height: hitmarker === 'kill' ? '9px' : '7px',
+                borderRadius: '1px',
+                backgroundColor: hitmarker === 'kill' ? '#ff3b3b' : '#ffffff',
+                boxShadow: hitmarker === 'kill' ? '0 0 6px rgba(255, 59, 59, 0.9)' : '0 0 3px #000',
+                transform: `rotate(${tick.rot})`
+              }}
+            />
+          ))}
         </div>
       )}
 

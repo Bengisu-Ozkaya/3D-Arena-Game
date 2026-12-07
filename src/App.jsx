@@ -39,10 +39,12 @@ function App() {
   const [reloadSeq, setReloadSeq] = useState(0)
   const [isTabScoreboardOpen, setIsTabScoreboardOpen] = useState(false)
   const [isMuted, setIsMuted] = useState(false)
+  const [hitmarker, setHitmarker] = useState(null) // 'hit' | 'kill' | null
   const [matchCountdown, setMatchCountdown] = useState(null) // 3, 2, 1, 'BAŞLA!', null
   const isCountdownActiveRef = useRef(false)
   const countdownTimersRef = useRef([])
   const bloomTimerRef = useRef(null)
+  const hitmarkerTimerRef = useRef(null)
   const prevReloadingRef = useRef(false)
 
   // Lobi ekranı akışı ('menu' | 'create' | 'join' | 'lobby')
@@ -268,6 +270,14 @@ function App() {
         if (stats.ping !== undefined) {
           setPing(stats.ping)
         }
+        if (stats.hitmarker) {
+          setHitmarker(stats.hitmarker)
+          clearTimeout(hitmarkerTimerRef.current)
+          hitmarkerTimerRef.current = setTimeout(
+            () => setHitmarker(null),
+            stats.hitmarker === 'kill' ? 220 : 120
+          )
+        }
         if (stats.killEvent) {
           setKillFeed((prev) => [stats.killEvent, ...prev].slice(0, 5))
           setTimeout(() => {
@@ -344,6 +354,17 @@ function App() {
     soundManagerRef.current = soundManager
     weaponSystem.soundManager = soundManager
     networkManager.soundManager = soundManager
+
+    // İlk kullanıcı dokunuşunda (lobi tıklaması / tuş basımı) ses motorunu önceden uyandır (ilk atış gecikmesini önler)
+    const handleAudioUnlock = () => {
+      soundManager.unlock()
+    }
+    const handleVisibilityChange = () => {
+      soundManager.setTabHidden(document.hidden)
+    }
+    window.addEventListener('pointerdown', handleAudioUnlock, { capture: true })
+    window.addEventListener('keydown', handleAudioUnlock, { capture: true })
+    document.addEventListener('visibilitychange', handleVisibilityChange)
 
     const handlePointerDown = (e) => {
       // Sadece bilgisayar faresi (mouse) Sol Tık (button === 0) yaptığında ve geri sayım bittiyse ateş et!
@@ -462,6 +483,10 @@ function App() {
       clearRespawnCountdown()
       clearMatchCountdown()
       clearTimeout(bloomTimerRef.current)
+      clearTimeout(hitmarkerTimerRef.current)
+      window.removeEventListener('pointerdown', handleAudioUnlock, { capture: true })
+      window.removeEventListener('keydown', handleAudioUnlock, { capture: true })
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
       window.removeEventListener('pointerdown', handlePointerDown)
       window.removeEventListener('pointerup', handlePointerUp)
       window.removeEventListener('keydown', handleReloadKey)
@@ -576,6 +601,7 @@ function App() {
         ping={ping}
         killFeed={killFeed}
         crosshairBloom={crosshairBloom}
+        hitmarker={hitmarker}
         reloadSeq={reloadSeq}
         matchCountdown={matchCountdown}
         isMuted={isMuted}
