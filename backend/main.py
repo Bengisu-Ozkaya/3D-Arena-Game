@@ -13,6 +13,20 @@ TEAM_SPAWNS = {
 ROOM_ID_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 ALLOWED_TARGET_SCORES = (5, 50, 100, 150, 200, 250)
 
+# Haritadaki simetrik toplanabilir Can (+30 HP) ve Cephane (+30 Mermi) kutuları
+PICKUP_SPAWNS = (
+    {"id": "health_center", "kind": "health", "x": 0.0, "y": 0.55, "z": 0.0, "amount": 30, "respawn": 15},
+    {"id": "health_north", "kind": "health", "x": 0.0, "y": 0.55, "z": -11.0, "amount": 30, "respawn": 15},
+    {"id": "health_south", "kind": "health", "x": 0.0, "y": 0.55, "z": 11.0, "amount": 30, "respawn": 15},
+    {"id": "ammo_west", "kind": "ammo", "x": -16.0, "y": 0.55, "z": 0.0, "amount": 30, "respawn": 12},
+    {"id": "ammo_east", "kind": "ammo", "x": 16.0, "y": 0.55, "z": 0.0, "amount": 30, "respawn": 12},
+)
+
+
+def create_room_pickups() -> dict[str, dict]:
+    """Bir oda için başlangıçtaki tüm aktif can/cephane kutularını üretir."""
+    return {item["id"]: {**item, "active": True} for item in PICKUP_SPAWNS}
+
 app = FastAPI()
 
 # Aktif WebSocket bağlantıları, oyuncular ve lobi odaları
@@ -45,6 +59,7 @@ def get_room_payload(room_id: str) -> dict | None:
         "winner": room["winner"],
         "scores": room["scores"],
         "players": room_players,
+        "pickups": list(room.get("pickups", {}).values()),
     }
 
 
@@ -108,6 +123,22 @@ async def unlock_room_combat(room_id: str, expected_round: int):
     if not room or not room["started"] or room.get("roundId") != expected_round:
         return
     room["combatReady"] = True
+
+
+async def respawn_pickup(room_id: str, pickup_id: str, delay: float, expected_round: int):
+    """Toplanan can/cephane kutusunu belirli süre sonra haritada yeniden aktifleştirir."""
+    await asyncio.sleep(delay)
+    room = rooms.get(room_id)
+    if not room or not room["started"] or room.get("roundId") != expected_round:
+        return
+    pickup = room.get("pickups", {}).get(pickup_id)
+    if not pickup or pickup["active"]:
+        return
+    pickup["active"] = True
+    await broadcast({
+        "type": "pickup_respawned",
+        "pickupId": pickup_id,
+    }, room=room_id)
 
 
 async def respawn_player(player_id: str, expected_room: str):
@@ -205,6 +236,7 @@ async def websocket_endpoint(websocket: WebSocket):
                     "targetScore": target_score,
                     "winner": None,
                     "scores": {"red": 0, "blue": 0},
+                    "pickups": create_room_pickups(),
                 }
 
                 spawn = random.choice(TEAM_SPAWNS["red"])
@@ -326,6 +358,7 @@ async def websocket_endpoint(websocket: WebSocket):
                 room["roundId"] = room.get("roundId", 0) + 1
                 room["winner"] = None
                 room["scores"] = {"red": 0, "blue": 0}
+                room["pickups"] = create_room_pickups()
                 for pl in players.values():
                     if pl.get("room") == room_id:
                         pl["hp"] = 100
@@ -378,6 +411,46 @@ async def websocket_endpoint(websocket: WebSocket):
                     "end": msg["end"],
                     "normal": msg.get("normal"),
                 }, exclude_id=player_id, room=room_id)
+
+            elif msg_type == "collect_pickup":
+                p = players[player_id]
+                room_id = p.get("room")
+                room = rooms.get(room_id)
+                pickup_id = msg.get("pickupId")
+
+                if not room or not room["started"] or not room.get("combatReady", False):
+                    continue
+                if p["hp"] <= 0:
+                    continue
+
+                pickup = room.get("pickups", {}).get(pickup_id)
+                if not pickup or not pickup["active"]:
+                    continue
+
+                # Sunucu taraflı mesafe doğrulaması (hile / uzaktan toplama koruması)
+                dx = p["x"] - pickup["x"]
+                dz = p["z"] - pickup["z"]
+                if (dx * dx + dz * dz) > 9.0:
+                    continue
+
+                if pickup["kind"] == "health":
+                    if p["hp"] >= 100:
+                        continue
+                    p["hp"] = min(100, p["hp"] + pickup["amount"])
+
+                pickup["active"] = False
+                await broadcast({
+                    "type": "pickup_collected",
+                    "pickupId": pickup_id,
+                    "playerId": player_id,
+                    "kind": pickup["kind"],
+                    "amount": pickup["amount"],
+                    "hp": p["hp"],
+                }, room=room_id)
+
+                asyncio.create_task(
+                    respawn_pickup(room_id, pickup_id, pickup["respawn"], room["roundId"])
+                )
 
             elif msg_type == "hit":
                 target_id = msg.get("targetId")

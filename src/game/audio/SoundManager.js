@@ -248,6 +248,19 @@ export class SoundManager {
         });
     }
 
+    /** 10. Can / Cephane Kutusu Toplama Sesi */
+    playPickup(kind = 'health') {
+        if (kind === 'health') {
+            this.playTone(523, 523, 0.08, 'sine', 0.24, 0);
+            this.playTone(659, 659, 0.09, 'sine', 0.26, 0.065);
+            this.playTone(784, 988, 0.14, 'triangle', 0.28, 0.13);
+        } else {
+            this.playTone(300, 480, 0.06, 'triangle', 0.26, 0);
+            this.playNoise(0.04, 1200, 'bandpass', 0.24, 0.02, 2.2);
+            this.playTone(620, 820, 0.07, 'triangle', 0.24, 0.075);
+        }
+    }
+
     dispose() {
         clearTimeout(this.reloadTimer);
         try {

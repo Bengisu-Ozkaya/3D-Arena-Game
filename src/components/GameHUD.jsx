@@ -31,6 +31,7 @@ export function GameHUD({
   killFeed = [],
   crosshairBloom,
   hitmarker,
+  pickupToast,
   reloadSeq,
   matchCountdown,
   isMuted,
@@ -469,6 +470,32 @@ export function GameHUD({
             <span style={{ opacity: 0.4 }}>|</span>
             <span style={{ fontSize: '18px', color: '#74c0fc', minWidth: '28px' }}>{blueScore}</span>
           </div>
+        </div>
+      )}
+
+      {/* Kutu Toplama Bildirimi (+30 CAN / +30 MERMİ) */}
+      {isRunning && pickupToast && (
+        <div
+          style={{
+            position: 'absolute',
+            bottom: '92px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            padding: '6px 14px',
+            backgroundColor: 'rgba(10, 14, 22, 0.82)',
+            border: `1.5px solid ${pickupToast.kind === 'health' ? '#00e676' : '#ffb300'}`,
+            borderRadius: '999px',
+            color: pickupToast.kind === 'health' ? '#69f0ae' : '#ffd54f',
+            fontFamily: 'monospace',
+            fontSize: '14px',
+            fontWeight: 'bold',
+            letterSpacing: '0.5px',
+            boxShadow: `0 0 14px ${pickupToast.kind === 'health' ? 'rgba(0, 230, 118, 0.35)' : 'rgba(255, 179, 0, 0.35)'}`,
+            pointerEvents: 'none',
+            zIndex: 24
+          }}
+        >
+          {pickupToast.kind === 'health' ? '💚' : '📦'} {pickupToast.text}
         </div>
       )}
 

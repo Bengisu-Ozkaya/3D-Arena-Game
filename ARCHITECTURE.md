@@ -22,7 +22,8 @@ backend/
 src/
 ├── game/
 │   ├── world/
-│   │   └── ArenaMap.js         # Harita geometrileri (zemin, duvarlar, siperler, hedefler), ışıklar ve AABB collider havuzu.
+│   │   ├── ArenaMap.js         # Harita geometrileri (zemin, duvarlar, siperler, hedefler), ışıklar ve AABB collider havuzu.
+│   │   └── PickupManager.js    # Haritadaki toplanabilir Can (+30 HP) ve Cephane (+30 Mermi) kutularının 3B görsel ve animasyon yöneticisi.
 │   ├── controls/
 │   │   ├── PlayerController.js # Hibrit Kontrol & Fizik Merkezi: WASD/Joystick, Yerçekimi, Zıplama, Çömelme ve Çarpışma.
 │   │   └── VirtualJoystick.js  # Mobil ekran için saf JavaScript analog dokunmatik joystick modülü.

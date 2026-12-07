@@ -9,6 +9,7 @@ export class NetworkManager {
         this.weaponSystem = weaponSystem;
         if (this.weaponSystem) this.weaponSystem.networkManager = this;
         this.soundManager = null;
+        this.pickupManager = null;
         this.onStatsChange = onStatsChange;
         this.onLobbyChange = onLobbyChange;
 
@@ -61,6 +62,7 @@ export class NetworkManager {
                 Object.keys(this.remotePlayers).forEach((id) => this.removeRemotePlayer(id));
                 this.applyLocalSpawn(msg.player);
                 this.syncRoomPlayers(msg.players);
+                if (msg.pickups) this.pickupManager?.syncPickups(msg.pickups);
 
                 this.onStatsChange?.({
                     hp: msg.player.hp,
@@ -85,6 +87,7 @@ export class NetworkManager {
                 });
             } else if (msg.type === 'room_update') {
                 this.syncRoomPlayers(msg.players);
+                if (msg.pickups) this.pickupManager?.syncPickups(msg.pickups);
                 this.onLobbyChange?.({
                     myId: this.myId,
                     roomId: msg.roomId,
@@ -118,6 +121,7 @@ export class NetworkManager {
                 }
             } else if (msg.type === 'game_started') {
                 this.syncRoomPlayers(msg.players);
+                if (msg.pickups) this.pickupManager?.syncPickups(msg.pickups);
 
                 // Tüm rakipleri başlangıç köşelerine ışınla ve görünür yap
                 Object.values(msg.players).forEach((p) => {
@@ -305,6 +309,24 @@ export class NetworkManager {
                         mesh.visible = true;
                     }
                 }
+            } else if (msg.type === 'pickup_collected') {
+                this.pickupManager?.setPickupActive(msg.pickupId, false);
+                if (msg.playerId === this.myId) {
+                    this.soundManager?.playPickup(msg.kind);
+                    if (msg.kind === 'health') {
+                        this.onStatsChange?.({
+                            hp: msg.hp,
+                            pickupToast: { id: Date.now(), kind: 'health', text: `+${msg.amount} CAN` }
+                        });
+                    } else if (msg.kind === 'ammo') {
+                        const gained = this.weaponSystem?.addAmmo(msg.amount) ?? msg.amount;
+                        this.onStatsChange?.({
+                            pickupToast: { id: Date.now(), kind: 'ammo', text: `+${gained || msg.amount} MERMİ` }
+                        });
+                    }
+                }
+            } else if (msg.type === 'pickup_respawned') {
+                this.pickupManager?.setPickupActive(msg.pickupId, true);
             }
         };
     }
@@ -498,6 +520,7 @@ export class NetworkManager {
 
     leaveRoom() {
         Object.keys(this.remotePlayers).forEach((id) => this.removeRemotePlayer(id));
+        this.pickupManager?.clear();
         this.lastSentState = null;
         if (this.ws && this.ws.readyState === WebSocket.OPEN) {
             this.ws.send(JSON.stringify({ type: 'leave_room' }));
@@ -517,6 +540,11 @@ export class NetworkManager {
     sendHit(targetId) {
         if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
         this.ws.send(JSON.stringify({ type: 'hit', targetId }));
+    }
+
+    sendCollectPickup(pickupId) {
+        if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+        this.ws.send(JSON.stringify({ type: 'collect_pickup', pickupId }));
     }
 
     // Her 30ms'de bir kendi konumumuzu Python sunucusuna gönderir:

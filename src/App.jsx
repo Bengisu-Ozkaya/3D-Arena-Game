@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import * as THREE from "three"
 import { ArenaMap } from "./game/world/ArenaMap"
+import { PickupManager } from "./game/world/PickupManager"
 import { PlayerController } from "./game/controls/PlayerController"
 import { WeaponSystem } from "./game/combat/WeaponSystem"
 import { NetworkManager } from "./game/network/NetworkManager"
@@ -40,11 +41,14 @@ function App() {
   const [isTabScoreboardOpen, setIsTabScoreboardOpen] = useState(false)
   const [isMuted, setIsMuted] = useState(false)
   const [hitmarker, setHitmarker] = useState(null) // 'hit' | 'kill' | null
+  const [pickupToast, setPickupToast] = useState(null) // { id, kind, text } | null
   const [matchCountdown, setMatchCountdown] = useState(null) // 3, 2, 1, 'BAŞLA!', null
   const isCountdownActiveRef = useRef(false)
+  const playerHpRef = useRef(100)
   const countdownTimersRef = useRef([])
   const bloomTimerRef = useRef(null)
   const hitmarkerTimerRef = useRef(null)
+  const pickupToastTimerRef = useRef(null)
   const prevReloadingRef = useRef(false)
 
   // Lobi ekranı akışı ('menu' | 'create' | 'join' | 'lobby')
@@ -284,6 +288,14 @@ function App() {
             setKillFeed((prev) => prev.filter((item) => item.id !== stats.killEvent.id))
           }, 4000)
         }
+        if (stats.hp !== undefined) {
+          playerHpRef.current = stats.hp
+        }
+        if (stats.pickupToast) {
+          setPickupToast(stats.pickupToast)
+          clearTimeout(pickupToastTimerRef.current)
+          pickupToastTimerRef.current = setTimeout(() => setPickupToast(null), 1400)
+        }
         setPlayerStats((prev) => ({
           hp: stats.hp ?? prev.hp,
           kills: stats.kills ?? prev.kills,
@@ -349,11 +361,16 @@ function App() {
 
     networkManagerRef.current = networkManager
 
-    // 9. Prosedürel Ses Motoru (Web Audio API)
+    // 9. Prosedürel Ses Motoru (Web Audio API) ve Toplanabilir Kutular (Pickups)
     const soundManager = new SoundManager()
     soundManagerRef.current = soundManager
     weaponSystem.soundManager = soundManager
     networkManager.soundManager = soundManager
+
+    const pickupManager = new PickupManager(scene, (pickupId) => {
+      networkManager.sendCollectPickup(pickupId)
+    })
+    networkManager.pickupManager = pickupManager
 
     // İlk kullanıcı dokunuşunda (lobi tıklaması / tuş basımı) ses motorunu önceden uyandır (ilk atış gecikmesini önler)
     const handleAudioUnlock = () => {
@@ -470,6 +487,12 @@ function App() {
         playerController.update(delta)
         weaponSystem.update()
       }
+      pickupManager.update(delta, player.position, {
+        canCollect: isRunningAnimRef.current && !isCountdownActiveRef.current && playerHpRef.current > 0,
+        hp: playerHpRef.current,
+        reserveAmmo: weaponSystem.reserveAmmo,
+        maxReserveAmmo: weaponSystem.maxReserveAmmo
+      })
       networkManager.update(delta)
 
       renderer.render(scene, camera)
@@ -484,6 +507,7 @@ function App() {
       clearMatchCountdown()
       clearTimeout(bloomTimerRef.current)
       clearTimeout(hitmarkerTimerRef.current)
+      clearTimeout(pickupToastTimerRef.current)
       window.removeEventListener('pointerdown', handleAudioUnlock, { capture: true })
       window.removeEventListener('keydown', handleAudioUnlock, { capture: true })
       document.removeEventListener('visibilitychange', handleVisibilityChange)
@@ -498,6 +522,7 @@ function App() {
       navigator.keyboard?.unlock?.()
       resizeObserver.disconnect()
       weaponSystem.dispose()
+      pickupManager.dispose()
       arenaMap.dispose()
       renderer.dispose()
       playerController.dispose()
@@ -602,6 +627,7 @@ function App() {
         killFeed={killFeed}
         crosshairBloom={crosshairBloom}
         hitmarker={hitmarker}
+        pickupToast={pickupToast}
         reloadSeq={reloadSeq}
         matchCountdown={matchCountdown}
         isMuted={isMuted}

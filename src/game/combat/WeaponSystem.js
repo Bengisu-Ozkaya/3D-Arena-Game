@@ -22,6 +22,7 @@ export class WeaponSystem {
         this.ammo = 30 // başlangıçtaki mermi sayısı
         this.isReloading = false
         this.reserveAmmo = 90; // Cebimizdeki yedek mermi sayısı
+        this.maxReserveAmmo = 150; // Cephane kutularıyla taşınabilecek maksimum yedek mermi
 
         this.teamColor = 0xee4b2b; // Kendi takım rengimiz (varsayılan kırmızı)
 
@@ -177,6 +178,16 @@ export class WeaponSystem {
             }, 1200);
 
         }
+    }
+
+    addAmmo(amount = 30) {
+        const before = this.reserveAmmo;
+        this.reserveAmmo = Math.min(this.maxReserveAmmo, this.reserveAmmo + amount);
+        const gained = this.reserveAmmo - before;
+        if (gained > 0) {
+            this.onAmmoChange?.(this.ammo, this.reserveAmmo, this.isReloading);
+        }
+        return gained;
     }
 
     createTracer(endPoint, customStartPoint = null, color = this.teamColor) {
