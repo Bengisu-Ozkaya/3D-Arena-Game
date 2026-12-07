@@ -8,6 +8,7 @@ export class WeaponSystem {
         this.onAmmoChange = onAmmoChange;
 
         this.networkManager = null; // Çok oyunculu için mermi ateş edildi mi diye izlemek için
+        this.soundManager = null;   // Web Audio API ses motoru bağlantısı
 
         this.raycaster = new THREE.Raycaster(); // lazer tabanca
 
@@ -69,13 +70,18 @@ export class WeaponSystem {
     }
 
     shoot() {
-        if (this.ammo <= 0 || this.isReloading) return //mermim bittiyse veya reload yapıyorsam ateş etme
+        if (this.isReloading) return;
+        if (this.ammo <= 0) {
+            this.soundManager?.playEmptyClick();
+            return;
+        }
 
         const now = performance.now(); // Şu anki milisaniye
         if (now - this.lastShotTime < this.fireRate) return; // 130ms dolmadıysa ateş etme!
         this.lastShotTime = now; // Son atış saatini güncelle
         this.ammo -= 1
         this.onAmmoChange?.(this.ammo, this.reserveAmmo, this.isReloading, true);
+        this.soundManager?.playShoot(false);
 
         // Geri tepme (Recoil) efekti: Silahı 7cm geriye çekip 70ms sonra yerine oturt
         this.gun.position.z = -0.38;
@@ -115,6 +121,7 @@ export class WeaponSystem {
 
             // 3. Yoksa antrenman hedefi mi?
         } else if (hitObject.userData.isTarget) {
+            this.soundManager?.playHitmarker();
             hitObject.userData.hp -= 1;
             hitObject.material.color.setHex(0xff2222);
             setTimeout(() => {
@@ -151,6 +158,7 @@ export class WeaponSystem {
         } else {
             this.isReloading = true
             this.onAmmoChange?.(this.ammo, this.reserveAmmo, this.isReloading);
+            this.soundManager?.playReload();
 
             this.gun.rotation.x = -0.4
 
@@ -224,6 +232,9 @@ export class WeaponSystem {
     createRemoteShot(start, end, normal, color = 0xee4b2b) {
         const endVec = new THREE.Vector3(end.x, end.y, end.z);
         this.createTracer(endVec, start, color);
+
+        const dist = this.camera.position.distanceTo(new THREE.Vector3(start.x, start.y, start.z));
+        this.soundManager?.playShoot(true, dist);
 
         // Eğer mermi bir duvara/zemine çarptıysa (normal varsa) karşı ekranda da mermi deliği aç!
         if (normal) {

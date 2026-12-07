@@ -4,6 +4,7 @@ import { ArenaMap } from "./game/world/ArenaMap"
 import { PlayerController } from "./game/controls/PlayerController"
 import { WeaponSystem } from "./game/combat/WeaponSystem"
 import { NetworkManager } from "./game/network/NetworkManager"
+import { SoundManager } from "./game/audio/SoundManager"
 import { LobbyModal } from "./components/LobbyModal"
 import { GameHUD } from "./components/GameHUD"
 import { PauseScoreboard } from "./components/PauseScoreboard"
@@ -19,6 +20,7 @@ function App() {
   const playerControllerRef = useRef(null)
   const weaponSystemRef = useRef(null)
   const networkManagerRef = useRef(null)
+  const soundManagerRef = useRef(null)
 
   // Mermi sayısı
   const [ammoInfo, setAmmoInfo] = useState({ ammo: 30, max: 90, isReloading: false })
@@ -36,6 +38,7 @@ function App() {
   const [crosshairBloom, setCrosshairBloom] = useState(false)
   const [reloadSeq, setReloadSeq] = useState(0)
   const [isTabScoreboardOpen, setIsTabScoreboardOpen] = useState(false)
+  const [isMuted, setIsMuted] = useState(false)
   const [matchCountdown, setMatchCountdown] = useState(null) // 3, 2, 1, 'BAŞLA!', null
   const isCountdownActiveRef = useRef(false)
   const countdownTimersRef = useRef([])
@@ -80,17 +83,33 @@ function App() {
     clearMatchCountdown()
     isCountdownActiveRef.current = true
     setMatchCountdown(seconds)
+    soundManagerRef.current?.playCountdown(false)
     startMatchLocally()
 
     countdownTimersRef.current = [
-      setTimeout(() => setMatchCountdown(2), 1000),
-      setTimeout(() => setMatchCountdown(1), 2000),
+      setTimeout(() => {
+        setMatchCountdown(2)
+        soundManagerRef.current?.playCountdown(false)
+      }, 1000),
+      setTimeout(() => {
+        setMatchCountdown(1)
+        soundManagerRef.current?.playCountdown(false)
+      }, 2000),
       setTimeout(() => {
         isCountdownActiveRef.current = false
         setMatchCountdown('BAŞLA!')
+        soundManagerRef.current?.playCountdown(true)
       }, 3000),
       setTimeout(() => setMatchCountdown(null), 3700)
     ]
+  }
+
+  const toggleMute = () => {
+    setIsMuted((prev) => {
+      const next = !prev
+      soundManagerRef.current?.setMuted(next)
+      return next
+    })
   }
 
   // Oyuna girilen cihazın pc/telefon olduğunu söyler
@@ -320,6 +339,12 @@ function App() {
 
     networkManagerRef.current = networkManager
 
+    // 9. Prosedürel Ses Motoru (Web Audio API)
+    const soundManager = new SoundManager()
+    soundManagerRef.current = soundManager
+    weaponSystem.soundManager = soundManager
+    networkManager.soundManager = soundManager
+
     const handlePointerDown = (e) => {
       // Sadece bilgisayar faresi (mouse) Sol Tık (button === 0) yaptığında ve geri sayım bittiyse ateş et!
       if (
@@ -452,6 +477,7 @@ function App() {
       renderer.dispose()
       playerController.dispose()
       networkManager.dispose()
+      soundManager.dispose()
       if (mountRef.current) {
         mountRef.current.innerHTML = ''
       }
@@ -552,6 +578,8 @@ function App() {
         crosshairBloom={crosshairBloom}
         reloadSeq={reloadSeq}
         matchCountdown={matchCountdown}
+        isMuted={isMuted}
+        onToggleMute={toggleMute}
         onPause={pauseMatch}
         onToggleFullscreen={toggleFullscreen}
         onJump={() => { if (!isCountdownActiveRef.current) playerControllerRef.current?.jump() }}

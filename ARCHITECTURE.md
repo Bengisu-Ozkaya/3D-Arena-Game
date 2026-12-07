@@ -28,6 +28,8 @@ src/
 │   │   └── VirtualJoystick.js  # Mobil ekran için saf JavaScript analog dokunmatik joystick modülü.
 │   ├── combat/
 │   │   └── WeaponSystem.js     # Raycasting ateş sistemi, 3B silah modeli, mermi izi, mermi delikleri ve 30/90 cephane yönetimi.
+│   ├── audio/
+│   │   └── SoundManager.js     # Web Audio API ile sıfır dış dosya gerektiren gerçek zamanlı prosedürel ses sentezleyici.
 │   └── network/
 │       └── NetworkManager.js   # WebSocket istemcisi: Lobi/Takım komutları, Entity Interpolation (Lerp) ve Delta Filtering.
 ├── components/
@@ -158,6 +160,8 @@ flowchart TD
   * WebSocket `ping/pong` paketleriyle `2sn`'de bir gecikme (`ms`) ve `requestAnimationFrame` döngüsüyle anlık `FPS` ölçülür.
   * Her atışta nişangah kolları geçici olarak dışa açılır (`crosshairBloom`), `R` şarjör doldurmada nişangah altında `1.2sn`'lik ilerleme çubuğu dolar ve sağ üstte `4sn` ömürlü **Kill Feed** (`🔴 Killer 🔫 🔵 Victim`) akar.
   * `TAB` tuşuna basılı tutulduğunda oyun durmadan `PauseScoreboard` yarı şeffaf önizleme modunda açılır; maç başlangıcında ise `combatReady` kilidiyle eşzamanlı `3.. 2.. 1.. BAŞLA!` geri sayımı çalışır.
+* **Prosedürel Ses Motoru (`SoundManager.js` — Web Audio API):**
+  * Hiçbir `.mp3`/`.wav` dosyası yüklemeden osilatör (`triangle`, `sine`, `sawtooth`) ve önbellekli beyaz gürültü tamponu (`AudioBuffer`) ile ateş, mesafeye göre kısılan rakip ateşi, boş şarjör, 2 aşamalı reload, hitmarker, kill, hasar, ölüm, geri sayım ve zafer/yenilgi sesleri anlık sentezlenir; HUD'dan `🔊 / 🔇` ile susturulabilir.
 
 ### 7.3. 4 Aşamalı Lobi Akışı (`App.jsx`)
 

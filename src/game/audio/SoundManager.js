@@ -1,0 +1,199 @@
+/**
+ * SoundManager
+ * Harici ses dosyası (.mp3/.wav) gerektirmeden Web Audio API ile
+ * gerçek zamanlı ses sentezleyen modüler ses motoru.
+ */
+export class SoundManager {
+    constructor() {
+        this.ctx = null;
+        this.masterGain = null;
+        this.noiseBuffer = null;
+        this.muted = false;
+        this.defaultVolume = 0.45;
+        this.lastEmptyClickTime = 0;
+        this.reloadTimer = null;
+    }
+
+    /**
+     * Tarayıcıların Autoplay (otomatik ses çalma) engelini aşmak için
+     * AudioContext'i ilk kullanıcı etkileşiminde tembel (lazy) oluşturur ve uyandırır.
+     */
+    ensureContext() {
+        if (this.muted) return null;
+
+        if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return null;
+
+            this.ctx = new AudioCtx();
+            this.masterGain = this.ctx.createGain();
+            this.masterGain.gain.value = this.defaultVolume;
+            this.masterGain.connect(this.ctx.destination);
+            this.noiseBuffer = this.createNoiseBuffer(0.25);
+        }
+
+        if (this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => { });
+        }
+
+        return this.ctx;
+    }
+
+    /**
+     * Her atışta yeniden bellek ayırmamak için 0.25sn'lik beyaz gürültü (White Noise)
+     * tamponunu bir kez üretip önbellekte (cache) saklar.
+     */
+    createNoiseBuffer(durationSec) {
+        const sampleRate = this.ctx.sampleRate;
+        const length = Math.floor(sampleRate * durationSec);
+        const buffer = this.ctx.createBuffer(1, length, sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < length; i++) {
+            data[i] = Math.random() * 2 - 1;
+        }
+        return buffer;
+    }
+
+    setMuted(muted) {
+        this.muted = Boolean(muted);
+        if (this.masterGain && this.ctx) {
+            this.masterGain.gain.setValueAtTime(this.muted ? 0 : this.defaultVolume, this.ctx.currentTime);
+        }
+    }
+
+    /** Ortak osilatör (ton) sentezleyici yardımcısı */
+    playTone(startFreq, endFreq, duration, type = 'sine', volume = 0.3, delay = 0) {
+        const ctx = this.ensureContext();
+        if (!ctx) return;
+
+        const now = ctx.currentTime + delay;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+
+        osc.type = type;
+        osc.frequency.setValueAtTime(Math.max(20, startFreq), now);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+
+        gain.gain.setValueAtTime(Math.max(0.001, volume), now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+
+        osc.start(now);
+        osc.stop(now + duration + 0.01);
+    }
+
+    /** Ortak filtrelenmiş gürültü patlaması (silah/darbe hava sesi) yardımcısı */
+    playNoise(duration, filterFreq, filterType = 'bandpass', volume = 0.25, delay = 0, q = 1) {
+        const ctx = this.ensureContext();
+        if (!ctx || !this.noiseBuffer) return;
+
+        const now = ctx.currentTime + delay;
+        const source = ctx.createBufferSource();
+        source.buffer = this.noiseBuffer;
+
+        const filter = ctx.createBiquadFilter();
+        filter.type = filterType;
+        filter.frequency.setValueAtTime(filterFreq, now);
+        filter.Q.setValueAtTime(q, now);
+
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(Math.max(0.001, volume), now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+        source.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.masterGain);
+
+        source.start(now);
+        source.stop(now + duration + 0.01);
+    }
+
+    /** 1. Silah Atış Sesi (Paintball / Lazer patlaması — uzak rakiplerde mesafeye göre kısılır) */
+    playShoot(isRemote = false, distance = 0) {
+        const vol = isRemote
+            ? Math.max(0.08, Math.min(0.42, 1 - distance / 45))
+            : 0.7;
+
+        this.playTone(170, 40, 0.13, 'sine', 0.65 * vol);
+        this.playNoise(0.09, 850, 'lowpass', 0.45 * vol);
+    }
+
+    /** 2. Boş Şarjör Tıkırtısı (250ms throttle ile spam önler) */
+    playEmptyClick() {
+        const nowMs = performance.now();
+        if (nowMs - this.lastEmptyClickTime < 250) return;
+        this.lastEmptyClickTime = nowMs;
+
+        this.playTone(260, 110, 0.045, 'triangle', 0.28);
+        this.playNoise(0.025, 420, 'lowpass', 0.18);
+    }
+
+    /** 3. Şarjör Değiştirme Sesi (1200ms animasyonla senkronize: çıkarma + takma) */
+    playReload() {
+        clearTimeout(this.reloadTimer);
+        this.playTone(320, 180, 0.09, 'sawtooth', 0.18, 0);
+        this.playNoise(0.06, 900, 'bandpass', 0.12, 0.02);
+
+        this.reloadTimer = setTimeout(() => {
+            this.playTone(520, 880, 0.08, 'triangle', 0.24, 0);
+            this.playTone(960, 1280, 0.05, 'sine', 0.16, 0.06);
+        }, 950);
+    }
+
+    /** 4. İsabet (Hitmarker) Sesi: Rakibe/hedefe değdiğinde net zırh "tuk!" tıkırtısı */
+    playHitmarker() {
+        this.playNoise(0.028, 1350, 'bandpass', 0.65, 0, 3.5);
+        this.playTone(780, 420, 0.025, 'triangle', 0.25, 0);
+    }
+
+    /** 5. Öldürme Onay Sesi: İki notalı yükselen tını */
+    playKill() {
+        this.playTone(660, 660, 0.08, 'triangle', 0.3, 0);
+        this.playTone(990, 990, 0.12, 'triangle', 0.34, 0.075);
+    }
+
+    /** 6. Hasar Alma Tok Darbe Sesi: Göğüs/yelek çarpması ("küt!") */
+    playDamage() {
+        this.playTone(210, 65, 0.095, 'triangle', 0.55, 0);
+        this.playNoise(0.085, 520, 'bandpass', 0.5, 0, 1.1);
+        this.playTone(115, 48, 0.13, 'sine', 0.38, 0.025);
+    }
+
+    /** 7. Ölüm Sesi */
+    playDeath() {
+        this.playTone(320, 75, 0.38, 'sawtooth', 0.35);
+    }
+
+    /** 8. Maç Başlangıç Geri Sayımı (3..2..1 ve BAŞLA!) */
+    playCountdown(isGo = false) {
+        if (isGo) {
+            this.playTone(880, 1046, 0.26, 'triangle', 0.38);
+        } else {
+            this.playTone(520, 520, 0.11, 'sine', 0.28);
+        }
+    }
+
+    /** 9. Maç Sonu Zafer / Yenilgi Melodisi */
+    playMatchEnd(didWin) {
+        const notes = didWin ? [523, 659, 784, 1046] : [392, 349, 293];
+        const step = didWin ? 0.11 : 0.16;
+        const type = didWin ? 'triangle' : 'sawtooth';
+        const vol = didWin ? 0.28 : 0.2;
+
+        notes.forEach((freq, idx) => {
+            this.playTone(freq, freq, 0.22, type, vol, idx * step);
+        });
+    }
+
+    dispose() {
+        clearTimeout(this.reloadTimer);
+        if (this.ctx && this.ctx.state !== 'closed') {
+            this.ctx.close().catch(() => { });
+        }
+        this.ctx = null;
+        this.masterGain = null;
+        this.noiseBuffer = null;
+    }
+}

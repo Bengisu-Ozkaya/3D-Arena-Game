@@ -32,6 +32,8 @@ export function GameHUD({
   crosshairBloom,
   reloadSeq,
   matchCountdown,
+  isMuted,
+  onToggleMute,
   onPause,
   onToggleFullscreen,
   onJump,
@@ -105,31 +107,57 @@ export function GameHUD({
         </button>
       )}
 
-      {/* Anlık FPS ve Ping Göstergesi */}
+      {/* Anlık FPS, Ping ve Ses Aç/Kapa Butonu */}
       {isRunning && (
         <div
           style={{
             position: 'absolute',
             top: '62px',
             left: '20px',
-            padding: '5px 10px',
-            backgroundColor: 'rgba(0, 0, 0, 0.58)',
-            border: '1px solid rgba(255, 255, 255, 0.22)',
-            borderRadius: '6px',
-            fontFamily: 'monospace',
-            fontSize: '12px',
-            fontWeight: 'bold',
-            color: '#fff',
             display: 'flex',
             alignItems: 'center',
             gap: '8px',
             pointerEvents: 'none',
-            zIndex: 20
+            zIndex: 30
           }}
         >
-          <span style={{ color: fps >= 50 ? '#00ff88' : '#ffd43b' }}>{fps} FPS</span>
-          <span style={{ opacity: 0.35 }}>|</span>
-          <span style={{ color: pingColor }}>{ping !== null ? `${ping} ms` : '-- ms'}</span>
+          <div
+            style={{
+              padding: '5px 10px',
+              backgroundColor: 'rgba(0, 0, 0, 0.58)',
+              border: '1px solid rgba(255, 255, 255, 0.22)',
+              borderRadius: '6px',
+              fontFamily: 'monospace',
+              fontSize: '12px',
+              fontWeight: 'bold',
+              color: '#fff',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px'
+            }}
+          >
+            <span style={{ color: fps >= 50 ? '#00ff88' : '#ffd43b' }}>{fps} FPS</span>
+            <span style={{ opacity: 0.35 }}>|</span>
+            <span style={{ color: pingColor }}>{ping !== null ? `${ping} ms` : '-- ms'}</span>
+          </div>
+
+          <button
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={onToggleMute}
+            title={isMuted ? 'Sesi Aç' : 'Sesi Kapat'}
+            style={{
+              pointerEvents: 'auto',
+              padding: '4px 9px',
+              backgroundColor: 'rgba(0, 0, 0, 0.6)',
+              color: isMuted ? '#ff6b6b' : '#fff',
+              border: '1px solid rgba(255, 255, 255, 0.25)',
+              borderRadius: '6px',
+              fontSize: '13px',
+              cursor: 'pointer'
+            }}
+          >
+            {isMuted ? '🔇' : '🔊'}
+          </button>
         </div>
       )}
 

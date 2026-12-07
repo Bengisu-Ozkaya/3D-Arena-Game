@@ -8,6 +8,7 @@ export class NetworkManager {
         this.playerController = playerController;
         this.weaponSystem = weaponSystem;
         if (this.weaponSystem) this.weaponSystem.networkManager = this;
+        this.soundManager = null;
         this.onStatsChange = onStatsChange;
         this.onLobbyChange = onLobbyChange;
 
@@ -182,9 +183,14 @@ export class NetworkManager {
                 this.weaponSystem?.createRemoteShot(msg.start, msg.end, msg.normal, shotColor);
             } else if (msg.type === 'player_damaged') {
                 if (msg.targetId === this.myId) {
-                    // Biz vurulduk! Canımızı güncelle ve ekranı kırmızı parlat:
+                    // Biz vurulduk! Canımızı güncelle, ekranı kırmızı parlat ve darbe sesi çal:
+                    this.soundManager?.playDamage();
                     this.onStatsChange?.({ hp: msg.hp, damaged: true });
                 } else {
+                    // Sunucu vuruşumuzu onayladıysa isabet (hitmarker) sesi çal:
+                    if (msg.attackerId === this.myId) {
+                        this.soundManager?.playHitmarker();
+                    }
                     // Rakip vuruldu! 3B gövdesini 120ms beyaza parlat (Vuruş hissi):
                     const mesh = this.remotePlayers[msg.targetId];
                     if (mesh) {
@@ -195,9 +201,13 @@ export class NetworkManager {
             } else if (msg.type === 'player_killed') {
                 if (msg.victimId === this.myId) {
                     // Biz öldük -> 3 saniye boyunca hareket ve ateşi kilitle!
+                    this.soundManager?.playDeath();
                     this.playerController.setEnabled(false);
                     this.weaponSystem?.stopFiring();
                 } else {
+                    if (msg.killerId === this.myId) {
+                        this.soundManager?.playKill();
+                    }
                     // Rakip öldü -> 3 saniye boyunca 3B gövdesini gizle
                     const mesh = this.remotePlayers[msg.victimId];
                     if (mesh) mesh.visible = false;
@@ -246,6 +256,11 @@ export class NetworkManager {
                 } : null;
 
                 this.onStatsChange?.({ isDead: false, damaged: false, killEvent });
+
+                const meEnd = msg.players?.[this.myId];
+                if (meEnd) {
+                    this.soundManager?.playMatchEnd(meEnd.team === msg.winner);
+                }
 
                 this.onLobbyChange?.({
                     started: false,
