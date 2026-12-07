@@ -577,11 +577,35 @@ export class NetworkManager {
         const lerpFactor = Math.min(1, 18 * delta);
         Object.values(this.remotePlayers).forEach((mesh) => {
             if (mesh.userData.targetPos) {
+                const prevX = mesh.position.x;
+                const prevZ = mesh.position.z;
+
                 mesh.position.lerp(mesh.userData.targetPos, lerpFactor);
                 mesh.rotation.y = mesh.userData.targetRotY;
                 mesh.scale.y += (mesh.userData.targetScaleY - mesh.scale.y) * lerpFactor;
                 if (mesh.userData.nameSprite) {
                     mesh.userData.nameSprite.scale.y = 0.45 / mesh.scale.y;
+                }
+
+                // Yakındaki rakiplerin mesafeye göre sönümlenen adım sesleri (ekstra ağ paketi olmadan):
+                if (mesh.visible && mesh.position.y <= 1.15) {
+                    const movedDist = Math.hypot(mesh.position.x - prevX, mesh.position.z - prevZ);
+                    if (movedDist > 0.002 && movedDist < 1.5) {
+                        const isRemoteCrouch = mesh.userData.targetScaleY < 0.8;
+                        const stride = isRemoteCrouch ? 2.1 : 2.6;
+                        mesh.userData.stepDistance = (mesh.userData.stepDistance || 0) + movedDist;
+                        if (mesh.userData.stepDistance >= stride) {
+                            mesh.userData.stepDistance = 0;
+                            const dist = this.player.position.distanceTo(mesh.position);
+                            if (dist < 22) {
+                                this.soundManager?.playFootstep({
+                                    isCrouching: isRemoteCrouch,
+                                    isRemote: true,
+                                    distance: dist
+                                });
+                            }
+                        }
+                    }
                 }
             }
         });

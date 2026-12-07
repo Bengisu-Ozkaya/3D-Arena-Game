@@ -10,6 +10,8 @@ export class PlayerController {
         this.colliders = colliders
 
         this.enabled = false; // "Oyuna Başla" denene kadar tüm kontroller kapalı!
+        this.soundManager = null;
+        this.stepDistance = 0; // Mesafe tabanlı adım sesi sayacı (duvara sürtünürken boş adım çalmaz)
 
         this.speed = 9.0;        // Karakterin yürüme hızı 
         this.velocityY = 0;       // Dikey anlık hız
@@ -238,7 +240,10 @@ export class PlayerController {
         }
 
         // 4. YATAY HAREKET VE DUVAR KAYMASI (X ve Z Ayrı Kontrol Edilir)
+        const prevX = this.player.position.x;
         const oldZ = this.player.position.z;
+        const wasGrounded = this.isGrounded;
+        const prevVelocityY = this.velocityY;
 
         // Kamerayı geçici olarak yeni hedef konuma ilerlet
         // Çömelme varsa çömelme hızında git yoksa normal hızda git
@@ -289,6 +294,24 @@ export class PlayerController {
             this.player.position.y = 0.9;
             this.velocityY = 0;
             this.isGrounded = true;
+        }
+
+        // 6.5. Adım ve Yere İniş Sesleri (Mesafe tabanlı)
+        if (!wasGrounded && this.isGrounded && prevVelocityY < -4.5) {
+            this.soundManager?.playLand(Math.abs(prevVelocityY));
+            this.stepDistance = 0;
+        } else if (this.isGrounded) {
+            const movedDist = Math.hypot(this.player.position.x - prevX, this.player.position.z - oldZ);
+            if (movedDist > 0.001) {
+                this.stepDistance += movedDist;
+                const stride = this.isCrouching ? 2.1 : 2.6;
+                if (this.stepDistance >= stride) {
+                    this.stepDistance -= stride;
+                    this.soundManager?.playFootstep({ isCrouching: this.isCrouching });
+                }
+            } else {
+                this.stepDistance = Math.min(this.stepDistance, 1.8);
+            }
         }
 
         // 7. Kamerayı oyuncunun onaylanmış (çarpışmasız) konumuna eşitle

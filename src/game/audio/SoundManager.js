@@ -11,6 +11,7 @@ export class SoundManager {
         this.muted = false;
         this.defaultVolume = 0.45;
         this.lastEmptyClickTime = 0;
+        this.footstepToggle = false;
         this.reloadTimer = null;
         this.keepAliveOsc = null;
         this.keepAliveGain = null;
@@ -259,6 +260,32 @@ export class SoundManager {
             this.playNoise(0.04, 1200, 'bandpass', 0.24, 0.02, 2.2);
             this.playTone(620, 820, 0.07, 'triangle', 0.24, 0.075);
         }
+    }
+
+    /** 11. Adım Sesi (Sağ/sol hafif ton farkı + çömelmede sessiz + uzak rakiplerde mesafe sönümü) */
+    playFootstep({ isCrouching = false, isRemote = false, distance = 0 } = {}) {
+        let vol;
+        if (isRemote) {
+            if (distance >= 22) return;
+            vol = Math.max(0, 1 - distance / 22) * (isCrouching ? 0.12 : 0.45);
+        } else {
+            vol = isCrouching ? 0.16 : 0.4;
+        }
+        if (vol < 0.02) return;
+
+        this.footstepToggle = !this.footstepToggle;
+        const pitchJitter = (this.footstepToggle ? 1.05 : 0.95) * (0.96 + Math.random() * 0.08);
+
+        // Topuk teması (tok alt vuruş) + beton sürtünmesi (kısa filtrelenmiş gürültü)
+        this.playTone(125 * pitchJitter, 48, 0.055, 'sine', 0.36 * vol, 0);
+        this.playNoise(0.045, 480 * pitchJitter, 'bandpass', 0.52 * vol, 0, 1.6);
+    }
+
+    /** 12. Zıplamadan Yere İniş Sesi */
+    playLand(impactSpeed = 10) {
+        const strength = Math.max(0.3, Math.min(1, impactSpeed / 18));
+        this.playTone(120, 42, 0.095, 'triangle', 0.42 * strength, 0);
+        this.playNoise(0.07, 360, 'lowpass', 0.36 * strength, 0, 1);
     }
 
     dispose() {

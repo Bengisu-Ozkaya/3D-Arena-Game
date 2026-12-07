@@ -373,6 +373,7 @@ function App() {
     // 9. Prosedürel Ses Motoru (Web Audio API) ve Toplanabilir Kutular (Pickups)
     const soundManager = new SoundManager()
     soundManagerRef.current = soundManager
+    playerController.soundManager = soundManager
     weaponSystem.soundManager = soundManager
     networkManager.soundManager = soundManager
 
