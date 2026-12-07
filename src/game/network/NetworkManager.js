@@ -187,9 +187,11 @@ export class NetworkManager {
                 this.weaponSystem?.createRemoteShot(msg.start, msg.end, msg.normal, shotColor);
             } else if (msg.type === 'player_damaged') {
                 if (msg.targetId === this.myId) {
-                    // Biz vurulduk! Canımızı güncelle, ekranı kırmızı parlat ve darbe sesi çal:
+                    // Biz vurulduk! Canımızı güncelle, ekranı kırmızı parlat, vurulduğumuz yönü hesapla ve darbe sesi çal:
                     this.soundManager?.playDamage();
-                    this.onStatsChange?.({ hp: msg.hp, damaged: true });
+                    const attackerPos = msg.attackerPos || this.remotePlayers[msg.attackerId]?.position;
+                    const damageAngle = this.computeDamageAngle(attackerPos);
+                    this.onStatsChange?.({ hp: msg.hp, damaged: true, damageAngle });
                 } else {
                     // Sunucu vuruşumuzu onayladıysa isabet (hitmarker) sesi ve × işareti tetikle:
                     if (msg.attackerId === this.myId) {
@@ -329,6 +331,28 @@ export class NetworkManager {
                 this.pickupManager?.setPickupActive(msg.pickupId, true);
             }
         };
+    }
+
+    // Yerel oyuncunun bakış yönüne göre saldırganın ekrandaki saat yönü açısını (0° = Ön, +90° = Sağ, 180° = Arka, -90° = Sol) hesaplar:
+    computeDamageAngle(attackerPos) {
+        if (!attackerPos) return null;
+        const dx = attackerPos.x - this.player.position.x;
+        const dz = attackerPos.z - this.player.position.z;
+        if (dx * dx + dz * dz < 0.0001) return null;
+
+        const forward = new THREE.Vector3();
+        this.camera.getWorldDirection(forward);
+        const fLen = Math.hypot(forward.x, forward.z);
+        if (fLen < 0.0001) return null;
+
+        const fx = forward.x / fLen;
+        const fz = forward.z / fLen;
+
+        // Kamera yerel eksenlerine izdüşüm: forward = (fx, fz), right = (-fz, fx)
+        const localForward = dx * fx + dz * fz;
+        const localRight = dx * (-fz) + dz * fx;
+
+        return (Math.atan2(localRight, localForward) * 180) / Math.PI;
     }
 
     // Yerel oyuncuyu sunucudan gelen takım rengi ve başlangıç noktasına konumlandırır:

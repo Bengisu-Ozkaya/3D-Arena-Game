@@ -23,6 +23,7 @@ export function GameHUD({
   playerStats,
   roomInfo,
   damageFlash,
+  damageIndicators = [],
   respawnTimer,
   matchResult,
   isHost,
@@ -184,6 +185,42 @@ export function GameHUD({
           <div style={{ ...armBase, top: '17px', left: `${18 + gap}px`, width: '8px', height: '2px' }} />
         </div>
       )}
+
+      {/* Hasar Yönü Göstergesi (Vurulduğun yönü nişangah etrafında kırmızı yayla gösterir) */}
+      {isRunning && damageIndicators.map((ind) => (
+        <div
+          key={ind.id}
+          style={{
+            position: 'absolute',
+            top: '50%',
+            left: '50%',
+            width: '190px',
+            height: '190px',
+            pointerEvents: 'none',
+            zIndex: 22,
+            animation: 'damageArcFade 0.85s ease-out forwards'
+          }}
+        >
+          <svg
+            viewBox="0 0 190 190"
+            width="190"
+            height="190"
+            style={{
+              display: 'block',
+              transform: `rotate(${ind.angle}deg)`,
+              filter: 'drop-shadow(0 0 6px rgba(255, 30, 30, 0.9))'
+            }}
+          >
+            <path
+              d="M 55.6 20.8 A 84 84 0 0 1 134.4 20.8"
+              fill="none"
+              stroke="#ff2a2a"
+              strokeWidth="7"
+              strokeLinecap="round"
+            />
+          </svg>
+        </div>
+      ))}
 
       {/* Hitmarker (Vuruş: Beyaz 120ms | Öldürme: Kırmızı 220ms ×) */}
       {isRunning && hitmarker && (

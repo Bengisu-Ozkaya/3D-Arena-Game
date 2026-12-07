@@ -508,6 +508,7 @@ async def websocket_endpoint(websocket: WebSocket):
                         "type": "player_damaged",
                         "targetId": target_id,
                         "attackerId": player_id,
+                        "attackerPos": {"x": attacker["x"], "z": attacker["z"]},
                         "hp": target["hp"],
                     }, room=room_id)
 

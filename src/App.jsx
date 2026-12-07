@@ -29,6 +29,7 @@ function App() {
   // Hasar Alma, Respawn ve Geri Sayım
   const [playerStats, setPlayerStats] = useState({ hp: 100, kills: 0, deaths: 0 })
   const [damageFlash, setDamageFlash] = useState(false)
+  const [damageIndicators, setDamageIndicators] = useState([]) // [{ id, angle }]
   const [respawnTimer, setRespawnTimer] = useState(0) // 0 = hayatta, 3/2/1 = ölü geri sayım
   const respawnTimersRef = useRef([])
 
@@ -186,6 +187,7 @@ function App() {
     clearRespawnCountdown()
     clearMatchCountdown()
     setKillFeed([])
+    setDamageIndicators([])
     setMatchResult(null)
     networkManagerRef.current?.leaveRoom()
     setRoomInfo((prev) => ({
@@ -304,6 +306,13 @@ function App() {
         if (stats.damaged) {
           setDamageFlash(true)
           setTimeout(() => setDamageFlash(false), 180)
+        }
+        if (typeof stats.damageAngle === 'number') {
+          const indicator = { id: `${Date.now()}-${Math.random()}`, angle: stats.damageAngle }
+          setDamageIndicators((prev) => [...prev.slice(-3), indicator])
+          setTimeout(() => {
+            setDamageIndicators((prev) => prev.filter((item) => item.id !== indicator.id))
+          }, 850)
         }
         if (stats.isDead === true) {
           clearRespawnCountdown()
@@ -619,6 +628,7 @@ function App() {
         playerStats={playerStats}
         roomInfo={roomInfo}
         damageFlash={damageFlash}
+        damageIndicators={damageIndicators}
         respawnTimer={respawnTimer}
         matchResult={matchResult}
         isHost={Boolean(roomInfo.myId && roomInfo.hostId === roomInfo.myId)}
