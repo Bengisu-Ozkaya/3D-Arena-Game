@@ -36,6 +36,7 @@ src/
 ├── components/
 │   ├── LobbyModal.jsx          # 4 aşamalı Lobi arayüzü (Ana Menü, Oda Kur, Odaya Katıl, Bekleme Odası).
 │   ├── PauseScoreboard.jsx     # Maç içi duraklatma ve canlı takım/oyuncu istatistik ekranı (Total Skor, K/D).
+│   ├── Minimap.jsx             # 2B Canvas tabanlı taktiksel mini harita (siperler, kutular, takım arkadaşları, ateş eden rakipler ve görüş konisi).
 │   └── GameHUD.jsx             # Oyun içi HUD, Mobil Tuşlar, Respawn ve Maç Sonu (Zafer/Yenilgi) ekranı.
 ├── App.jsx                     # Three.js sahne döngüsü, modül orkestrasyonu ve bileşenlere prop aktarımı.
 ├── index.css                   # Tam ekran kilidi, dokunmatik zoom ve sayfa esnemesi (overscroll) engelleme kuralları.

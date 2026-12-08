@@ -21,6 +21,7 @@ export class PlayerController {
 
         this.crouchSpeed = 4.5;  // Çömelirken yürüme hızı (yarı hız)
         this.isCrouching = false;  // Şu an çömeliyor mu?
+        this.isAiming = false;     // Sağ tık ADS aktif mi? (Hassasiyet ve yürüme hızını dengeler)
         this.mobileCrouch = false; // Mobil butonla çömelme açık mı? (Bas-Aç / Bas-Kapat)
         this.cameraOffsetY = 0.7;  // Göz hizası yüksekliği (Ayakta: 0.7, Çömelince: 0.15)
 
@@ -116,11 +117,13 @@ export class PlayerController {
                     this.lastTouchX = touch.clientX;
                     this.lastTouchY = touch.clientY;
 
+                    const sens = this.isAiming ? this.lookSensitivity * 0.55 : this.lookSensitivity;
+
                     // Sağa - Sola Bakış (Yaw)
-                    this.camera.rotation.y -= deltaX * this.lookSensitivity;
+                    this.camera.rotation.y -= deltaX * sens;
 
                     // Yukarı - Aşağı Bakış (Pitch)
-                    this.camera.rotation.x -= deltaY * this.lookSensitivity;
+                    this.camera.rotation.x -= deltaY * sens;
 
                     // Kafanın takla atmasını engellemek için sınırla (-85 ile +85 derece):
                     const maxPitch = Math.PI / 2 - 0.05;
@@ -173,6 +176,13 @@ export class PlayerController {
 
     toggleCrouch() {
         this.mobileCrouch = !this.mobileCrouch;
+    }
+
+    setAiming(value) {
+        this.isAiming = Boolean(value);
+        if (this.controls) {
+            this.controls.pointerSpeed = this.isAiming ? 0.55 : 1.0;
+        }
     }
 
     checkCollision(x, y, z) {
@@ -246,8 +256,10 @@ export class PlayerController {
         const prevVelocityY = this.velocityY;
 
         // Kamerayı geçici olarak yeni hedef konuma ilerlet
-        // Çömelme varsa çömelme hızında git yoksa normal hızda git
-        const currentSpeed = this.isCrouching ? this.crouchSpeed : this.speed;
+        // Çömelme veya nişan alma (ADS) varsa hızı dengeli şekilde azalt
+        const currentSpeed = this.isCrouching
+            ? this.crouchSpeed
+            : (this.isAiming ? this.speed * 0.72 : this.speed);
         this.controls.moveForward(forward * currentSpeed * dt);
         this.controls.moveRight(right * currentSpeed * dt);
 

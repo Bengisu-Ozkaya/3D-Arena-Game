@@ -17,6 +17,7 @@ export class ArenaMap {
     this.mapGroup = new THREE.Group();
 
     this.colliders = [] //çarpışma yaşanabilecek tüm duvar ve siperlerin kutularını tutar
+    this.obstacles = [] // 2B mini harita (radar) için engel konum ve boyut listesi
 
     this.initLights();
     this.initFloor();
@@ -157,6 +158,14 @@ export class ArenaMap {
       //Covers Collider
       const box = new THREE.Box3().setFromObject(mesh);
       this.colliders.push(box);
+
+      this.obstacles.push({
+        x: obs.pos[0],
+        z: obs.pos[2],
+        w: obs.size[0],
+        d: obs.size[2],
+        color: `#${obs.mat.color.getHexString()}`
+      });
 
       this.mapGroup.add(mesh);
     });

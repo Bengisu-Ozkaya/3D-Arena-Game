@@ -15,6 +15,11 @@ export class WeaponSystem {
         this.screenCenter = new THREE.Vector2(0, 0); // ekranın oratsındaki nişangah (0,0)
 
         this.isFiring = false;   // Tetiğe basılı tutuluyor mu?
+        this.isAiming = false;   // Sağ tık ile nişan alma (ADS) aktif mi?
+        this.onAimChange = null; // HUD ve PlayerController'a ADS durumu bildirimi
+        this.hipFov = 55;
+        this.adsFov = 34;
+        this.recoilZ = 0;        // Geri tepme ofseti (hem normal hem ADS'te akıcı çalışır)
         this.fireRate = 130;     // İki mermi arası bekleme süresi (ms)
         this.lastShotTime = 0;   // Son merminin atıldığı zaman
 
@@ -64,9 +69,45 @@ export class WeaponSystem {
         this.isFiring = false;
     }
 
-    update() {
+    setAiming(value) {
+        const next = Boolean(value) && !this.isReloading;
+        if (this.isAiming === next) return;
+        this.isAiming = next;
+        this.onAimChange?.(next);
+    }
+
+    toggleAiming() {
+        this.setAiming(!this.isAiming);
+    }
+
+    update(delta = 0.016) {
+        const dt = Math.min(delta, 0.05);
+
         if (this.isFiring) {
             this.shoot();
+        }
+
+        // 1. Akıcı FOV yakınlaştırma (55° -> 34°)
+        const targetFov = this.isAiming ? this.adsFov : this.hipFov;
+        if (Math.abs(this.camera.fov - targetFov) > 0.05) {
+            this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, 14 * dt);
+            this.camera.updateProjectionMatrix();
+        } else if (this.camera.fov !== targetFov) {
+            this.camera.fov = targetFov;
+            this.camera.updateProjectionMatrix();
+        }
+
+        // 2. Geri tepme sönümleme + 3B silah modelini ADS'te merkeze çekme
+        this.recoilZ += (0 - this.recoilZ) * Math.min(1, 20 * dt);
+        if (this.gun) {
+            const targetX = this.isAiming ? 0.0 : 0.28;
+            const targetY = this.isAiming ? -0.145 : -0.22;
+            const targetZ = (this.isAiming ? -0.35 : -0.45) + this.recoilZ;
+            const lerpFactor = Math.min(1, 16 * dt);
+
+            this.gun.position.x += (targetX - this.gun.position.x) * lerpFactor;
+            this.gun.position.y += (targetY - this.gun.position.y) * lerpFactor;
+            this.gun.position.z += (targetZ - this.gun.position.z) * lerpFactor;
         }
     }
 
@@ -84,11 +125,8 @@ export class WeaponSystem {
         this.onAmmoChange?.(this.ammo, this.reserveAmmo, this.isReloading, true);
         this.soundManager?.playShoot(false);
 
-        // Geri tepme (Recoil) efekti: Silahı 7cm geriye çekip 70ms sonra yerine oturt
-        this.gun.position.z = -0.38;
-        setTimeout(() => {
-            this.gun.position.z = -0.45;
-        }, 70);
+        // Geri tepme (Recoil) efekti: ADS sırasında daha kontrollü geri tepme
+        this.recoilZ = this.isAiming ? 0.035 : 0.07;
 
         this.raycaster.setFromCamera(this.screenCenter, this.camera)
 
@@ -157,6 +195,7 @@ export class WeaponSystem {
         if (this.isReloading || (this.ammo == this.maxAmmo) || this.reserveAmmo <= 0) {
             return
         } else {
+            this.setAiming(false);
             this.isReloading = true
             this.onAmmoChange?.(this.ammo, this.reserveAmmo, this.isReloading);
             this.soundManager?.playReload();

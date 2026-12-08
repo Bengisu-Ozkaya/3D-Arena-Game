@@ -14,6 +14,7 @@ export class NetworkManager {
         this.onLobbyChange = onLobbyChange;
 
         this.myId = null;
+        this.myTeam = 'red';
         this.remotePlayers = {}; // Diğer oyuncuların 3B modelleri: { id: mesh }
         this.pendingMessage = null; // WebSocket henüz açılmadan lobi komutu verilirse bekletmek için
 
@@ -183,6 +184,7 @@ export class NetworkManager {
                 this.removeRemotePlayer(msg.id);
             } else if (msg.type === 'player_shot') {
                 const shooter = this.remotePlayers[msg.id];
+                if (shooter) shooter.userData.lastShotTime = performance.now();
                 const shotColor = shooter?.userData.playerTeam === 'blue' ? 0x4dabf7 : 0xee4b2b;
                 this.weaponSystem?.createRemoteShot(msg.start, msg.end, msg.normal, shotColor);
             } else if (msg.type === 'player_damaged') {
@@ -207,10 +209,11 @@ export class NetworkManager {
                 }
             } else if (msg.type === 'player_killed') {
                 if (msg.victimId === this.myId) {
-                    // Biz öldük -> 3 saniye boyunca hareket ve ateşi kilitle!
+                    // Biz öldük -> 3 saniye boyunca hareket, nişan ve ateşi kilitle!
                     this.soundManager?.playDeath();
                     this.playerController.setEnabled(false);
                     this.weaponSystem?.stopFiring();
+                    this.weaponSystem?.setAiming(false);
                 } else {
                     if (msg.killerId === this.myId) {
                         this.soundManager?.playKill();
@@ -252,6 +255,7 @@ export class NetworkManager {
             } else if (msg.type === 'match_ended') {
                 this.playerController.setEnabled(false);
                 this.weaponSystem?.stopFiring();
+                this.weaponSystem?.setAiming(false);
 
                 const killer = msg.players?.[msg.killerId];
                 const victim = msg.players?.[msg.victimId];
@@ -358,6 +362,7 @@ export class NetworkManager {
     // Yerel oyuncuyu sunucudan gelen takım rengi ve başlangıç noktasına konumlandırır:
     applyLocalSpawn(p) {
         if (!p) return;
+        this.myTeam = p.team || 'red';
         const teamColor = p.team === 'blue' ? 0x2468ac : 0xe63946;
         if (this.weaponSystem) {
             this.weaponSystem.teamColor = p.team === 'blue' ? 0x4dabf7 : 0xee4b2b;

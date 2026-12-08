@@ -1,3 +1,5 @@
+import { Minimap } from './Minimap'
+
 const mobileButtonStyle = {
   position: 'absolute',
   borderRadius: '50%',
@@ -31,11 +33,13 @@ export function GameHUD({
   ping,
   killFeed = [],
   crosshairBloom,
+  isAiming = false,
   hitmarker,
   pickupToast,
   reloadSeq,
   matchCountdown,
   isMuted,
+  minimapCanvasRef,
   onToggleMute,
   onPause,
   onToggleFullscreen,
@@ -43,6 +47,7 @@ export function GameHUD({
   onToggleCrouch,
   onStartFiring,
   onStopFiring,
+  onToggleAim,
   onReload,
   onPlayAgain,
   onReturnToLobby
@@ -54,10 +59,13 @@ export function GameHUD({
     ? Object.values(matchResult.players || {}).sort((a, b) => (b.kills ?? 0) - (a.kills ?? 0))
     : []
 
-  const gap = crosshairBloom ? 9 : 3
+  const gap = isAiming
+    ? (crosshairBloom ? 4 : 1)
+    : (crosshairBloom ? 9 : 3)
+  const armLen = isAiming ? 6 : 8
   const armBase = {
     position: 'absolute',
-    backgroundColor: '#00ff88',
+    backgroundColor: isAiming ? '#74ffbe' : '#00ff88',
     boxShadow: '0 0 2px #000',
     transition: 'all 0.08s ease-out'
   }
@@ -164,6 +172,9 @@ export function GameHUD({
         </div>
       )}
 
+      {/* 2B Taktiksel Mini Harita / Radar */}
+      {isRunning && <Minimap canvasRef={minimapCanvasRef} isMobile={isMobile} />}
+
       {/* Dinamik Crosshair (Ateş edince açılır) */}
       {isRunning && (
         <div
@@ -179,11 +190,24 @@ export function GameHUD({
           }}
         >
           <div style={{ ...armBase, left: '17px', top: '17px', width: '2px', height: '2px' }} />
-          <div style={{ ...armBase, left: '17px', top: `${18 - gap - 8}px`, width: '2px', height: '8px' }} />
-          <div style={{ ...armBase, left: '17px', top: `${18 + gap}px`, width: '2px', height: '8px' }} />
-          <div style={{ ...armBase, top: '17px', left: `${18 - gap - 8}px`, width: '8px', height: '2px' }} />
-          <div style={{ ...armBase, top: '17px', left: `${18 + gap}px`, width: '8px', height: '2px' }} />
+          <div style={{ ...armBase, left: '17px', top: `${18 - gap - armLen}px`, width: '2px', height: `${armLen}px` }} />
+          <div style={{ ...armBase, left: '17px', top: `${18 + gap}px`, width: '2px', height: `${armLen}px` }} />
+          <div style={{ ...armBase, top: '17px', left: `${18 - gap - armLen}px`, width: `${armLen}px`, height: '2px' }} />
+          <div style={{ ...armBase, top: '17px', left: `${18 + gap}px`, width: `${armLen}px`, height: '2px' }} />
         </div>
+      )}
+
+      {/* Sağ Tık Nişan Alma (ADS) Kenar Odak Vinyeti */}
+      {isRunning && isAiming && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            pointerEvents: 'none',
+            background: 'radial-gradient(circle, rgba(0,0,0,0) 54%, rgba(0,0,0,0.48) 100%)',
+            zIndex: 18
+          }}
+        />
       )}
 
       {/* Hasar Yönü Göstergesi (Vurulduğun yönü nişangah etrafında kırmızı yayla gösterir) */}
@@ -361,6 +385,28 @@ export function GameHUD({
           }}
         >
           ▼
+        </button>
+      )}
+
+      {/* Nişan Alma / ADS Butonu (Mobil) */}
+      {isRunning && isMobile && (
+        <button
+          onPointerDown={(e) => {
+            e.stopPropagation()
+            onToggleAim?.()
+          }}
+          style={{
+            ...mobileButtonStyle,
+            bottom: '92px',
+            right: '98px',
+            width: '48px',
+            height: '48px',
+            fontSize: '18px',
+            backgroundColor: isAiming ? 'rgba(0, 255, 136, 0.35)' : mobileButtonStyle.backgroundColor,
+            borderColor: isAiming ? '#00ff88' : 'rgba(255, 255, 255, 0.4)'
+          }}
+        >
+          🎯
         </button>
       )}
 

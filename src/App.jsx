@@ -9,6 +9,7 @@ import { SoundManager } from "./game/audio/SoundManager"
 import { LobbyModal } from "./components/LobbyModal"
 import { GameHUD } from "./components/GameHUD"
 import { PauseScoreboard } from "./components/PauseScoreboard"
+import { drawMinimap } from "./components/Minimap"
 
 function App() {
   const mountRef = useRef(null) // HTML'de canvas'ın içine konacağı <div>
@@ -22,6 +23,7 @@ function App() {
   const weaponSystemRef = useRef(null)
   const networkManagerRef = useRef(null)
   const soundManagerRef = useRef(null)
+  const minimapCanvasRef = useRef(null)
 
   // Mermi sayısı
   const [ammoInfo, setAmmoInfo] = useState({ ammo: 30, max: 90, isReloading: false })
@@ -38,6 +40,7 @@ function App() {
   const [ping, setPing] = useState(null)
   const [killFeed, setKillFeed] = useState([])
   const [crosshairBloom, setCrosshairBloom] = useState(false)
+  const [isAiming, setIsAiming] = useState(false)
   const [reloadSeq, setReloadSeq] = useState(0)
   const [isTabScoreboardOpen, setIsTabScoreboardOpen] = useState(false)
   const [isMuted, setIsMuted] = useState(false)
@@ -150,6 +153,7 @@ function App() {
     setIsTabScoreboardOpen(false)
     playerControllerRef.current?.setEnabled(false)
     weaponSystemRef.current?.stopFiring()
+    weaponSystemRef.current?.setAiming(false)
   }
 
   const handleCreateRoom = () => {
@@ -264,6 +268,10 @@ function App() {
       prevReloadingRef.current = isReloading
     })
     weaponSystemRef.current = weaponSystem
+    weaponSystem.onAimChange = (aiming) => {
+      setIsAiming(aiming)
+      playerController.setAiming(aiming)
+    }
 
     // 8. Çok Oyunculu Sistem
     const networkManager = new NetworkManager(
@@ -393,27 +401,32 @@ function App() {
     window.addEventListener('keydown', handleAudioUnlock, { capture: true })
     document.addEventListener('visibilitychange', handleVisibilityChange)
 
-    const handlePointerDown = (e) => {
-      // Sadece bilgisayar faresi (mouse) Sol Tık (button === 0) yaptığında ve geri sayım bittiyse ateş et!
+    // W3C Pointer Events standardında bir fare tuşu basılıyken ikinci tuş için pointerdown tetiklenmez;
+    // Sağ Tık (ADS) basılıyken Sol Tık ile ateş edebilmek için mousedown / mouseup kullanıyoruz!
+    const handleMouseDown = (e) => {
       if (
-        e.pointerType === 'mouse' &&
-        e.button === 0 &&
         isRunningAnimRef.current &&
         !isCountdownActiveRef.current &&
         playerController.controls.isLocked
       ) {
-        weaponSystem.startFiring()
+        if (e.button === 0) {
+          weaponSystem.startFiring()
+        } else if (e.button === 2) {
+          weaponSystem.setAiming(true)
+        }
       }
     }
 
-    const handlePointerUp = (e) => {
-      if (e.pointerType === 'mouse' && e.button === 0) {
+    const handleMouseUp = (e) => {
+      if (e.button === 0) {
         weaponSystem.stopFiring()
+      } else if (e.button === 2) {
+        weaponSystem.setAiming(false)
       }
     }
 
-    window.addEventListener('pointerdown', handlePointerDown)
-    window.addEventListener('pointerup', handlePointerUp)
+    window.addEventListener('mousedown', handleMouseDown)
+    window.addEventListener('mouseup', handleMouseUp)
 
     // Reload ve TAB Anlık Skor Tablosu tuşları
     const handleReloadKey = (e) => {
@@ -434,6 +447,8 @@ function App() {
     }
     const handleWindowBlur = () => {
       setIsTabScoreboardOpen(false)
+      weaponSystem.stopFiring()
+      weaponSystem.setAiming(false)
     }
 
     window.addEventListener('keydown', handleReloadKey)
@@ -478,6 +493,7 @@ function App() {
 
     let animationFrameId
     const clock = new THREE.Clock() // ekran hızları değişse de aynı hızda hareket için
+    const minimapForward = new THREE.Vector3()
     let frameCount = 0
     let lastFpsTime = performance.now()
 
@@ -495,7 +511,7 @@ function App() {
 
       if (isRunningAnimRef.current && !isCountdownActiveRef.current) {
         playerController.update(delta)
-        weaponSystem.update()
+        weaponSystem.update(delta)
       }
       pickupManager.update(delta, player.position, {
         canCollect: isRunningAnimRef.current && !isCountdownActiveRef.current && playerHpRef.current > 0,
@@ -504,6 +520,19 @@ function App() {
         maxReserveAmmo: weaponSystem.maxReserveAmmo
       })
       networkManager.update(delta)
+
+      if (isRunningAnimRef.current && minimapCanvasRef.current) {
+        camera.getWorldDirection(minimapForward)
+        drawMinimap(minimapCanvasRef.current, {
+          playerPos: player.position,
+          forwardX: minimapForward.x,
+          forwardZ: minimapForward.z,
+          myTeam: networkManager.myTeam,
+          obstacles: arenaMap.obstacles,
+          remotePlayers: networkManager.remotePlayers,
+          pickups: pickupManager.items
+        })
+      }
 
       renderer.render(scene, camera)
     }
@@ -521,8 +550,8 @@ function App() {
       window.removeEventListener('pointerdown', handleAudioUnlock, { capture: true })
       window.removeEventListener('keydown', handleAudioUnlock, { capture: true })
       document.removeEventListener('visibilitychange', handleVisibilityChange)
-      window.removeEventListener('pointerdown', handlePointerDown)
-      window.removeEventListener('pointerup', handlePointerUp)
+      window.removeEventListener('mousedown', handleMouseDown)
+      window.removeEventListener('mouseup', handleMouseUp)
       window.removeEventListener('keydown', handleReloadKey)
       window.removeEventListener('keydown', handleTabDown, { capture: true })
       window.removeEventListener('keyup', handleTabUp)
@@ -637,11 +666,13 @@ function App() {
         ping={ping}
         killFeed={killFeed}
         crosshairBloom={crosshairBloom}
+        isAiming={isAiming}
         hitmarker={hitmarker}
         pickupToast={pickupToast}
         reloadSeq={reloadSeq}
         matchCountdown={matchCountdown}
         isMuted={isMuted}
+        minimapCanvasRef={minimapCanvasRef}
         onToggleMute={toggleMute}
         onPause={pauseMatch}
         onToggleFullscreen={toggleFullscreen}
@@ -649,6 +680,7 @@ function App() {
         onToggleCrouch={() => { if (!isCountdownActiveRef.current) playerControllerRef.current?.toggleCrouch() }}
         onStartFiring={() => { if (!isCountdownActiveRef.current) weaponSystemRef.current?.startFiring() }}
         onStopFiring={() => weaponSystemRef.current?.stopFiring()}
+        onToggleAim={() => { if (!isCountdownActiveRef.current) weaponSystemRef.current?.toggleAiming() }}
         onReload={() => { if (!isCountdownActiveRef.current) weaponSystemRef.current?.reload() }}
         onPlayAgain={() => {
           networkManagerRef.current?.startGame()
