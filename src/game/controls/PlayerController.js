@@ -32,7 +32,7 @@ export class PlayerController {
         this.onCanvasPointerDown = (e) => {
             if (!this.enabled) return; // Oyun başlamadıysa fareyi kilitleme ve kamerayı döndürme!
             if (e.pointerType === 'mouse') {
-                this.controls.lock();
+                this.safeLockPointer();
             }
         };
         this.domElement.addEventListener('pointerdown', this.onCanvasPointerDown);
@@ -163,6 +163,16 @@ export class PlayerController {
             this.keys = {};
         }
     }
+    safeLockPointer() {
+        if (!this.domElement?.requestPointerLock) return;
+        try {
+            const promise = this.domElement.requestPointerLock();
+            if (promise && typeof promise.catch === 'function') {
+                promise.catch(() => { });
+            }
+        } catch { }
+    }
+
     //Zıplama
     jump() {
         if (this.isGrounded) {

@@ -22,14 +22,29 @@ export class NetworkManager {
         this.sendRate = 30; // 30ms (saniyede ~33 paket)
         this.lastSentState = null; // Duran oyuncunun boşuna paket atmaması için
         this.pingInterval = null; // 2 saniyede bir ping ölçümü için
+        this.reconnectTimer = null;
+        this.isDisposed = false;
 
         this.connect();
     }
 
     connect() {
+        if (this.isDisposed) return;
+        if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
+            return;
+        }
+        clearTimeout(this.reconnectTimer);
+
         // PC'de 'localhost', telefonda '192.168.x.x' otomatik algılanır!
         const host = window.location.hostname;
         this.ws = new WebSocket(`ws://${host}:8000/ws`);
+
+        this.ws.onclose = () => {
+            clearInterval(this.pingInterval);
+            if (!this.isDisposed) {
+                this.reconnectTimer = setTimeout(() => this.connect(), 1000);
+            }
+        };
 
         this.ws.onopen = () => {
             console.log('🌐 Multiplayer sunucusuna bağlandı!');
@@ -64,6 +79,9 @@ export class NetworkManager {
                 this.applyLocalSpawn(msg.player);
                 this.syncRoomPlayers(msg.players);
                 if (msg.pickups) this.pickupManager?.syncPickups(msg.pickups);
+                if (this.weaponSystem) {
+                    this.sendSelectWeapon(this.weaponSystem.currentWeaponId);
+                }
 
                 this.onStatsChange?.({
                     hp: msg.player.hp,
@@ -146,11 +164,8 @@ export class NetworkManager {
                 }
 
                 if (this.weaponSystem) {
-                    this.weaponSystem.ammo = this.weaponSystem.maxAmmo;
-                    this.weaponSystem.reserveAmmo = 90;
-                    this.weaponSystem.isReloading = false;
-                    this.weaponSystem.gun.rotation.x = 0;
-                    this.weaponSystem.onAmmoChange?.(30, 90, false);
+                    this.weaponSystem.resetAllWeapons(true);
+                    this.sendSelectWeapon(this.weaponSystem.currentWeaponId);
                 }
 
                 this.onStatsChange?.({
@@ -187,7 +202,7 @@ export class NetworkManager {
                 const shooter = this.remotePlayers[msg.id];
                 if (shooter) shooter.userData.lastShotTime = performance.now();
                 const shotColor = shooter?.userData.playerTeam === 'blue' ? 0x4dabf7 : 0xee4b2b;
-                this.weaponSystem?.createRemoteShot(msg.start, msg.end, msg.normal, shotColor);
+                this.weaponSystem?.createRemoteShot(msg.start, msg.end, msg.normal, shotColor, msg.weapon || 'rifle');
             } else if (msg.type === 'player_damaged') {
                 if (msg.targetId === this.myId) {
                     // Biz vurulduk! Canımızı güncelle, ekranı kırmızı parlat, vurulduğumuz yönü hesapla ve darbe sesi çal:
@@ -310,11 +325,7 @@ export class NetworkManager {
                     this.playerController.setEnabled(true);
 
                     if (this.weaponSystem) {
-                        this.weaponSystem.ammo = this.weaponSystem.maxAmmo;
-                        this.weaponSystem.reserveAmmo = 90;
-                        this.weaponSystem.isReloading = false;
-                        this.weaponSystem.gun.rotation.x = 0;
-                        this.weaponSystem.onAmmoChange?.(30, 90, false);
+                        this.weaponSystem.resetAllWeapons(true);
                     }
                     this.onStatsChange?.({ hp: 100, isDead: false });
                 } else {
@@ -338,7 +349,7 @@ export class NetworkManager {
                             pickupToast: { id: Date.now(), kind: 'health', text: `+${msg.amount} CAN` }
                         });
                     } else if (msg.kind === 'ammo') {
-                        const gained = this.weaponSystem?.addAmmo(msg.amount) ?? msg.amount;
+                        const gained = this.weaponSystem?.addAmmo() ?? msg.amount;
                         this.onStatsChange?.({
                             pickupToast: { id: Date.now(), kind: 'ammo', text: `+${gained || msg.amount} MERMİ` }
                         });
@@ -555,6 +566,9 @@ export class NetworkManager {
     sendSafe(payload) {
         if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
             this.pendingMessage = payload;
+            if (!this.ws || this.ws.readyState === WebSocket.CLOSED || this.ws.readyState === WebSocket.CLOSING) {
+                this.connect();
+            }
             return;
         }
         this.ws.send(JSON.stringify(payload));
@@ -599,9 +613,14 @@ export class NetworkManager {
         }));
     }
 
-    sendHit(targetId, isHead = false) {
+    sendHit(targetId, isHead = false, count = 1) {
         if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
-        this.ws.send(JSON.stringify({ type: 'hit', targetId, isHead }));
+        this.ws.send(JSON.stringify({ type: 'hit', targetId, isHead, count }));
+    }
+
+    sendSelectWeapon(weapon) {
+        if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+        this.ws.send(JSON.stringify({ type: 'select_weapon', weapon }));
     }
 
     sendCollectPickup(pickupId) {
@@ -685,8 +704,11 @@ export class NetworkManager {
     }
 
     dispose() {
+        this.isDisposed = true;
+        clearTimeout(this.reconnectTimer);
         clearInterval(this.pingInterval);
         if (this.ws) {
+            this.ws.onclose = null;
             this.ws.close();
         }
         Object.keys(this.remotePlayers).forEach((id) => this.removeRemotePlayer(id));

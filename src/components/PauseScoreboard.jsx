@@ -1,3 +1,5 @@
+import { WEAPON_LIST } from '../game/combat/WeaponConfigs'
+
 function TeamStatsTable({ title, players, myId, hostId, theme }) {
   const sortedPlayers = [...players].sort((a, b) => (b.kills ?? 0) - (a.kills ?? 0))
 
@@ -73,6 +75,8 @@ export function PauseScoreboard({
   volume = 50,
   isMuted = false,
   isFullscreen = false,
+  currentWeapon = 'rifle',
+  onSelectWeapon,
   onVolumeChange,
   onToggleMute,
   onToggleFullscreen,
@@ -287,6 +291,30 @@ export function PauseScoreboard({
           >
             {isFullscreen ? '⛶ Tam Ekrandan Çık' : '⛶ Tam Ekran'}
           </button>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
+            {WEAPON_LIST.map((w) => {
+              const active = w.id === currentWeapon
+              return (
+                <button
+                  key={w.id}
+                  onClick={() => onSelectWeapon?.(w.id)}
+                  style={{
+                    padding: '7px 6px',
+                    borderRadius: '7px',
+                    border: active ? '1.5px solid #00ff88' : '1px solid rgba(255,255,255,0.2)',
+                    backgroundColor: active ? 'rgba(0, 230, 118, 0.2)' : 'rgba(0, 0, 0, 0.35)',
+                    color: active ? '#69f0ae' : '#fff',
+                    fontSize: '12px',
+                    fontWeight: 'bold',
+                    cursor: 'pointer'
+                  }}
+                >
+                  {w.icon} {w.name}
+                </button>
+              )
+            })}
+          </div>
         </div>
       )}
 

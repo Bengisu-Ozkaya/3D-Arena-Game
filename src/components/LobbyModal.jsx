@@ -1,3 +1,5 @@
+import { WEAPON_LIST } from '../game/combat/WeaponConfigs'
+
 const inputStyle = {
   width: '100%',
   padding: '10px 12px',
@@ -114,6 +116,8 @@ export function LobbyModal({
   setLobbyError,
   copiedId,
   roomInfo,
+  currentWeapon = 'rifle',
+  onSelectWeapon,
   onCreateRoom,
   onJoinRoom,
   onLeaveRoom,
@@ -468,6 +472,36 @@ export function LobbyModal({
                 disabledBtn: 'rgba(36, 104, 172, 0.4)'
               }}
             />
+          </div>
+
+          {/* Silah Sınıfı Seçimi (Taramalı / Pompalı / Keskin Nişancı) */}
+          <div style={{ marginBottom: '12px' }}>
+            <div style={{ fontSize: '11px', opacity: 0.75, marginBottom: '6px', textAlign: 'center', fontWeight: 'bold' }}>
+              SİLAH SEÇİMİ (Maç içi: B)
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
+              {WEAPON_LIST.map((w) => {
+                const active = w.id === currentWeapon
+                return (
+                  <button
+                    key={w.id}
+                    onClick={() => onSelectWeapon?.(w.id)}
+                    style={{
+                      padding: '8px 6px',
+                      borderRadius: '8px',
+                      border: active ? '1.5px solid #00ff88' : '1px solid rgba(255,255,255,0.2)',
+                      backgroundColor: active ? 'rgba(0, 230, 118, 0.2)' : 'rgba(255,255,255,0.06)',
+                      color: active ? '#69f0ae' : '#fff',
+                      cursor: 'pointer',
+                      textAlign: 'center'
+                    }}
+                  >
+                    <div style={{ fontSize: '13px', fontWeight: 'bold' }}>{w.icon} {w.name}</div>
+                    <div style={{ fontSize: '10px', opacity: 0.75, marginTop: '2px' }}>{w.desc}</div>
+                  </button>
+                )
+              })}
+            </div>
           </div>
 
           {/* Alt Aksiyon Satırı: Odadan Ayrıl + Kurucuya Özel Başlat */}

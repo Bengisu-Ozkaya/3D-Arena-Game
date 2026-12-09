@@ -65,7 +65,7 @@ export const WEAPON_CONFIGS = {
         adsSpread: 0.0,
         recoilHip: 0.13,
         recoilAds: 0.07,
-        bodyDamage: 75,
+        bodyDamage: 50,
         headDamage: 100,
         useScope: true,
         desc: 'Tam dürbün, tek atış HS'

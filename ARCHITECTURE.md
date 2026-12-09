@@ -28,7 +28,8 @@ src/
 │   │   ├── PlayerController.js # Hibrit Kontrol & Fizik Merkezi: WASD/Joystick, Yerçekimi, Zıplama, Çömelme ve Çarpışma.
 │   │   └── VirtualJoystick.js  # Mobil ekran için saf JavaScript analog dokunmatik joystick modülü.
 │   ├── combat/
-│   │   └── WeaponSystem.js     # Raycasting ateş sistemi, 3B silah modeli, mermi izi, mermi delikleri ve 30/90 cephane yönetimi.
+│   │   ├── WeaponConfigs.js    # Taramalı, Pompalı ve Keskin Nişancı silah sınıflarının parametre tanımları.
+│   │   └── WeaponSystem.js     # Raycasting/saçma ateş sistemi, 3B silah modelleri, ADS/dürbün, mermi izi ve silah bazlı cephane yönetimi.
 │   ├── audio/
 │   │   └── SoundManager.js     # Web Audio API ile sıfır dış dosya gerektiren gerçek zamanlı prosedürel ses sentezleyici.
 │   └── network/

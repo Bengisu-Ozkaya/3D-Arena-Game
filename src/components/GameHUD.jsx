@@ -1,4 +1,5 @@
 import { Minimap } from './Minimap'
+import { WEAPON_CONFIGS, WEAPON_LIST } from '../game/combat/WeaponConfigs'
 
 const mobileButtonStyle = {
   position: 'absolute',
@@ -34,6 +35,10 @@ export function GameHUD({
   killFeed = [],
   crosshairBloom,
   isAiming = false,
+  currentWeapon = 'rifle',
+  isWeaponMenuOpen = false,
+  onToggleWeaponMenu,
+  onSelectWeapon,
   hitmarker,
   pickupToast,
   reloadSeq,
@@ -55,6 +60,9 @@ export function GameHUD({
   const matchPlayers = matchResult
     ? Object.values(matchResult.players || {}).sort((a, b) => (b.kills ?? 0) - (a.kills ?? 0))
     : []
+
+  const activeWeaponCfg = WEAPON_CONFIGS[currentWeapon] || WEAPON_CONFIGS.rifle
+  const isSniperScoped = isRunning && isAiming && activeWeaponCfg.useScope
 
   const gap = isAiming
     ? (crosshairBloom ? 4 : 1)
@@ -122,8 +130,8 @@ export function GameHUD({
       {/* 2B Taktiksel Mini Harita / Radar */}
       {isRunning && <Minimap canvasRef={minimapCanvasRef} isMobile={isMobile} />}
 
-      {/* Dinamik Crosshair (Ateş edince açılır) */}
-      {isRunning && (
+      {/* Dinamik Crosshair (Ateş edince açılır; Keskin Nişancı dürbünü açıkken gizlenir) */}
+      {isRunning && !isSniperScoped && (
         <div
           style={{
             position: 'absolute',
@@ -144,8 +152,37 @@ export function GameHUD({
         </div>
       )}
 
-      {/* Sağ Tık Nişan Alma (ADS) Kenar Odak Vinyeti */}
-      {isRunning && isAiming && (
+      {/* Keskin Nişancı Tam Ekran Dürbün (Scope) Arayüzü */}
+      {isSniperScoped && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            pointerEvents: 'none',
+            background: 'radial-gradient(circle, rgba(0,0,0,0) 31%, rgba(0,0,0,0.92) 34%, #000 55%)',
+            zIndex: 19
+          }}
+        >
+          <div style={{ position: 'absolute', top: '50%', left: 0, right: 0, height: '1.5px', backgroundColor: 'rgba(0,0,0,0.85)', transform: 'translateY(-50%)' }} />
+          <div style={{ position: 'absolute', left: '50%', top: 0, bottom: 0, width: '1.5px', backgroundColor: 'rgba(0,0,0,0.85)', transform: 'translateX(-50%)' }} />
+          <div
+            style={{
+              position: 'absolute',
+              top: '50%',
+              left: '50%',
+              width: '5px',
+              height: '5px',
+              borderRadius: '50%',
+              backgroundColor: '#ff2a2a',
+              boxShadow: '0 0 6px #ff2a2a',
+              transform: 'translate(-50%, -50%)'
+            }}
+          />
+        </div>
+      )}
+
+      {/* Sağ Tık Nişan Alma (ADS) Kenar Odak Vinyeti (Taramalı / Pompalı) */}
+      {isRunning && isAiming && !isSniperScoped && (
         <div
           style={{
             position: 'absolute',
@@ -259,7 +296,7 @@ export function GameHUD({
               style={{
                 height: '100%',
                 backgroundColor: '#00ff88',
-                animation: 'reloadFill 1.2s linear forwards'
+                animation: `reloadFill ${(ammoInfo.reloadTime || 1200) / 1000}s linear forwards`
               }}
             />
           </div>
@@ -292,10 +329,92 @@ export function GameHUD({
             {matchCountdown}
           </div>
           {matchCountdown !== 'BAŞLA!' && (
-            <div style={{ fontSize: '16px', fontFamily: 'monospace', fontWeight: 'bold', color: '#fff', textShadow: '0 2px 6px #000' }}>
-              HAZIRLAN!
+            <div style={{ fontSize: '16px', fontFamily: 'monospace', fontWeight: 'bold', color: '#fff', textShadow: '0 2px 6px #000', textAlign: 'center' }}>
+              HAZIRLAN! • [B] Silah Seç
             </div>
           )}
+        </div>
+      )}
+
+      {/* B Tuşu Silah Seçim Menüsü (Buy Menu) */}
+      {isRunning && isWeaponMenuOpen && (
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          style={{
+            position: 'absolute',
+            top: '50%',
+            left: '50%',
+            transform: 'translate(-50%, -50%)',
+            zIndex: 36,
+            width: '92%',
+            maxWidth: '460px',
+            padding: '18px 20px',
+            borderRadius: '14px',
+            backgroundColor: 'rgba(14, 17, 26, 0.94)',
+            border: '1.5px solid rgba(0, 255, 136, 0.4)',
+            backdropFilter: 'blur(10px)',
+            boxShadow: '0 16px 40px rgba(0, 0, 0, 0.75)',
+            color: '#fff',
+            fontFamily: 'sans-serif'
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+            <div style={{ fontSize: '16px', fontWeight: 'bold', color: '#00ff88' }}>
+              🔫 SİLAH SEÇİMİ
+            </div>
+            <button
+              onClick={onToggleWeaponMenu}
+              style={{
+                padding: '4px 10px',
+                borderRadius: '6px',
+                border: '1px solid rgba(255,255,255,0.25)',
+                backgroundColor: 'rgba(255,255,255,0.08)',
+                color: '#fff',
+                fontSize: '12px',
+                cursor: 'pointer'
+              }}
+            >
+              [B] Kapat
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            {WEAPON_LIST.map((w, idx) => {
+              const active = w.id === currentWeapon
+              return (
+                <button
+                  key={w.id}
+                  onClick={() => onSelectWeapon?.(w.id)}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '10px',
+                    padding: '12px 14px',
+                    borderRadius: '10px',
+                    border: active ? '1.5px solid #00ff88' : '1px solid rgba(255,255,255,0.2)',
+                    backgroundColor: active ? 'rgba(0, 230, 118, 0.2)' : 'rgba(255,255,255,0.06)',
+                    color: '#fff',
+                    cursor: 'pointer',
+                    textAlign: 'left'
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: '15px', fontWeight: 'bold', color: active ? '#69f0ae' : '#fff' }}>
+                      [{idx + 1}] {w.icon} {w.name} {active ? '✓' : ''}
+                    </div>
+                    <div style={{ fontSize: '12px', opacity: 0.75, marginTop: '2px' }}>
+                      {w.desc}
+                    </div>
+                  </div>
+                  <div style={{ textAlign: 'right', fontFamily: 'monospace', fontSize: '11px', opacity: 0.85, whiteSpace: 'nowrap' }}>
+                    <div>Hasar: {w.pellets > 1 ? `${w.bodyDamage}×${w.pellets}` : `${w.bodyDamage} / ${w.headDamage}`}</div>
+                    <div>Şarjör: {w.maxAmmo} / {w.startReserve}</div>
+                  </div>
+                </button>
+              )
+            })}
+          </div>
         </div>
       )}
 
@@ -403,8 +522,35 @@ export function GameHUD({
             cursor: 'pointer', zIndex: 30
           }}
         >
-          {ammoInfo.isReloading ? 'DOLDURULUYOR...' : `🔫 ${ammoInfo.ammo} / ${ammoInfo.max}`}
+          {ammoInfo.isReloading ? 'DOLDURULUYOR...' : `${activeWeaponCfg.icon} ${ammoInfo.ammo} / ${ammoInfo.max}`}
         </div>
+      )}
+
+      {/* Sağ Alt: Aktif Silah ve [B] Silah Menüsü Kısayolu (Masaüstü) */}
+      {isRunning && !isMobile && (
+        <button
+          onPointerDown={(e) => {
+            e.stopPropagation()
+            onToggleWeaponMenu?.()
+          }}
+          style={{
+            position: 'absolute',
+            bottom: '20px',
+            right: '20px',
+            padding: '7px 12px',
+            borderRadius: '8px',
+            border: '1px solid rgba(255,255,255,0.26)',
+            backgroundColor: 'rgba(0, 0, 0, 0.6)',
+            color: '#fff',
+            fontFamily: 'monospace',
+            fontSize: '12px',
+            fontWeight: 'bold',
+            cursor: 'pointer',
+            zIndex: 20
+          }}
+        >
+          {activeWeaponCfg.icon} {activeWeaponCfg.name} <span style={{ color: '#00ff88', marginLeft: '4px' }}>[B]</span>
+        </button>
       )}
 
       {/* Canlı Kill Feed (Öldürme Akışı - 4sn sonra otomatik kaybolur) */}

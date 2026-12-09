@@ -25,8 +25,9 @@ function App() {
   const soundManagerRef = useRef(null)
   const minimapCanvasRef = useRef(null)
 
-  // Mermi sayısı
-  const [ammoInfo, setAmmoInfo] = useState({ ammo: 30, max: 90, isReloading: false })
+  // Mermi sayısı ve aktif silah
+  const [ammoInfo, setAmmoInfo] = useState({ ammo: 30, max: 90, isReloading: false, reloadTime: 1200 })
+  const [currentWeapon, setCurrentWeapon] = useState('rifle')
 
   // Hasar Alma, Respawn ve Geri Sayım
   const [playerStats, setPlayerStats] = useState({ hp: 100, kills: 0, deaths: 0 })
@@ -43,6 +44,8 @@ function App() {
   const [isAiming, setIsAiming] = useState(false)
   const [reloadSeq, setReloadSeq] = useState(0)
   const [isTabScoreboardOpen, setIsTabScoreboardOpen] = useState(false)
+  const [isWeaponMenuOpen, setIsWeaponMenuOpen] = useState(false)
+  const isWeaponMenuOpenRef = useRef(false)
   const [isMuted, setIsMuted] = useState(() => {
     try { return localStorage.getItem('arena_muted') === '1' } catch { return false }
   })
@@ -101,29 +104,46 @@ function App() {
     setMatchCountdown(null)
   }
 
-  const startMatchCountdown = (seconds = 3) => {
+  const setWeaponMenu = (open, relock = true) => {
+    const next = Boolean(open)
+    isWeaponMenuOpenRef.current = next
+    setIsWeaponMenuOpen(next)
+    if (next) {
+      weaponSystemRef.current?.stopFiring()
+      weaponSystemRef.current?.setAiming(false)
+      playerControllerRef.current?.controls?.unlock()
+    } else if (relock && isRunningAnimRef.current) {
+      lockDesktopPointer()
+    }
+  }
+
+  const startMatchCountdown = (seconds = 10) => {
     clearMatchCountdown()
     isCountdownActiveRef.current = true
     setMatchCountdown(seconds)
-    soundManagerRef.current?.playCountdown(false)
+    if (seconds <= 3) soundManagerRef.current?.playCountdown(false)
     startMatchLocally()
 
-    countdownTimersRef.current = [
-      setTimeout(() => {
-        setMatchCountdown(2)
-        soundManagerRef.current?.playCountdown(false)
-      }, 1000),
-      setTimeout(() => {
-        setMatchCountdown(1)
-        soundManagerRef.current?.playCountdown(false)
-      }, 2000),
-      setTimeout(() => {
-        isCountdownActiveRef.current = false
-        setMatchCountdown('BAŞLA!')
-        soundManagerRef.current?.playCountdown(true)
-      }, 3000),
-      setTimeout(() => setMatchCountdown(null), 3700)
-    ]
+    const timers = []
+    for (let s = seconds - 1; s >= 1; s--) {
+      const delayMs = (seconds - s) * 1000
+      timers.push(setTimeout(() => {
+        setMatchCountdown(s)
+        if (s <= 3) soundManagerRef.current?.playCountdown(false)
+      }, delayMs))
+    }
+
+    timers.push(setTimeout(() => {
+      isCountdownActiveRef.current = false
+      if (isWeaponMenuOpenRef.current) {
+        setWeaponMenu(false, true)
+      }
+      setMatchCountdown('BAŞLA!')
+      soundManagerRef.current?.playCountdown(true)
+    }, seconds * 1000))
+
+    timers.push(setTimeout(() => setMatchCountdown(null), seconds * 1000 + 700))
+    countdownTimersRef.current = timers
   }
 
   const toggleMute = () => {
@@ -154,6 +174,13 @@ function App() {
   const [isMobile, setIsMobile] = useState(checkIsMobile)
   const [isFullscreen, setIsFullscreen] = useState(() => Boolean(document.fullscreenElement))
 
+  const handleSelectWeapon = (weaponId, closeBuyMenu = false) => {
+    weaponSystemRef.current?.setWeapon(weaponId)
+    if (closeBuyMenu) {
+      setWeaponMenu(false, true)
+    }
+  }
+
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
       document.documentElement.requestFullscreen?.().catch(() => { })
@@ -177,6 +204,7 @@ function App() {
     SetIsRunning(false)
     isRunningAnimRef.current = false
     setIsTabScoreboardOpen(false)
+    setWeaponMenu(false, false)
     playerControllerRef.current?.setEnabled(false)
     weaponSystemRef.current?.stopFiring()
     weaponSystemRef.current?.setAiming(false)
@@ -279,8 +307,8 @@ function App() {
     playerControllerRef.current = playerController
 
     // 7. Silah Sistemi oluşturma
-    const weaponSystem = new WeaponSystem(scene, camera, arenaMap, (ammo, max, isReloading, didShoot) => {
-      setAmmoInfo({ ammo, max, isReloading })
+    const weaponSystem = new WeaponSystem(scene, camera, arenaMap, (ammo, max, isReloading, didShoot, reloadTime = 1200) => {
+      setAmmoInfo({ ammo, max, isReloading, reloadTime })
 
       if (didShoot) {
         setCrosshairBloom(true)
@@ -294,6 +322,9 @@ function App() {
       prevReloadingRef.current = isReloading
     })
     weaponSystemRef.current = weaponSystem
+    weaponSystem.onWeaponChange = (weaponId) => {
+      setCurrentWeapon(weaponId)
+    }
     weaponSystem.onAimChange = (aiming) => {
       setIsAiming(aiming)
       playerController.setAiming(aiming)
@@ -349,6 +380,7 @@ function App() {
           }, 850)
         }
         if (stats.isDead === true) {
+          setWeaponMenu(false, false)
           clearRespawnCountdown()
           setRespawnTimer(3)
           respawnTimersRef.current = [
@@ -387,7 +419,7 @@ function App() {
           setKillFeed([])
           setMatchResult(null)
           setLobbyStep('lobby')
-          startMatchCountdown(info.countdown ?? 3)
+          startMatchCountdown(info.countdown ?? 10)
         } else if (info.event === 'match_ended') {
           clearMatchCountdown()
           pauseMatch()
@@ -435,6 +467,7 @@ function App() {
       if (
         isRunningAnimRef.current &&
         !isCountdownActiveRef.current &&
+        !isWeaponMenuOpenRef.current &&
         playerController.controls.isLocked
       ) {
         if (e.button === 0) {
@@ -456,9 +489,33 @@ function App() {
     window.addEventListener('mousedown', handleMouseDown)
     window.addEventListener('mouseup', handleMouseUp)
 
-    // Reload ve TAB Anlık Skor Tablosu tuşları
+    // Silah Menüsü (B), Menü içi 1/2/3 seçimi, Reload (R) ve TAB Skor Tablosu tuşları
     const handleReloadKey = (e) => {
-      if (e.code === 'KeyR' && isRunningAnimRef.current && !isCountdownActiveRef.current) {
+      if (!isRunningAnimRef.current) return
+
+      if (e.code === 'KeyB' && playerHpRef.current > 0) {
+        e.preventDefault()
+        setWeaponMenu(!isWeaponMenuOpenRef.current, true)
+        return
+      }
+
+      if (isWeaponMenuOpenRef.current) {
+        if (e.code === 'Digit1') {
+          weaponSystem.setWeapon('rifle')
+          setWeaponMenu(false, true)
+        } else if (e.code === 'Digit2') {
+          weaponSystem.setWeapon('shotgun')
+          setWeaponMenu(false, true)
+        } else if (e.code === 'Digit3') {
+          weaponSystem.setWeapon('sniper')
+          setWeaponMenu(false, true)
+        } else if (e.code === 'Escape') {
+          setWeaponMenu(false, true)
+        }
+        return
+      }
+
+      if (!isCountdownActiveRef.current && e.code === 'KeyR') {
         weaponSystem.reload()
       }
     }
@@ -604,9 +661,7 @@ function App() {
   }, [])
 
   const lockDesktopPointer = () => {
-    try {
-      if (!checkIsMobile()) playerControllerRef.current?.controls?.lock()
-    } catch { }
+    if (!checkIsMobile()) playerControllerRef.current?.safeLockPointer()
   }
 
   return (
@@ -639,6 +694,8 @@ function App() {
             volume={volume}
             isMuted={isMuted}
             isFullscreen={isFullscreen}
+            currentWeapon={currentWeapon}
+            onSelectWeapon={handleSelectWeapon}
             onVolumeChange={handleVolumeChange}
             onToggleMute={toggleMute}
             onToggleFullscreen={toggleFullscreen}
@@ -664,6 +721,8 @@ function App() {
             setLobbyError={setLobbyError}
             copiedId={copiedId}
             roomInfo={roomInfo}
+            currentWeapon={currentWeapon}
+            onSelectWeapon={handleSelectWeapon}
             onCreateRoom={handleCreateRoom}
             onJoinRoom={handleJoinRoom}
             onLeaveRoom={handleLeaveRoom}
@@ -703,6 +762,10 @@ function App() {
         killFeed={killFeed}
         crosshairBloom={crosshairBloom}
         isAiming={isAiming}
+        currentWeapon={currentWeapon}
+        isWeaponMenuOpen={isWeaponMenuOpen}
+        onToggleWeaponMenu={() => setWeaponMenu(!isWeaponMenuOpenRef.current, true)}
+        onSelectWeapon={(w) => handleSelectWeapon(w, true)}
         hitmarker={hitmarker}
         pickupToast={pickupToast}
         reloadSeq={reloadSeq}

@@ -17,7 +17,7 @@ ALLOWED_TARGET_SCORES = (5, 50, 100, 150, 200, 250)
 WEAPON_STATS = {
     "rifle": (25, 50, 1),
     "shotgun": (12, 18, 7),
-    "sniper": (75, 100, 1),
+    "sniper": (50, 100, 1),
 }
 
 # Haritadaki simetrik toplanabilir Can (+30 HP) ve Cephane (+30 Mermi) kutuları
@@ -123,9 +123,9 @@ async def remove_player_from_room(player_id: str):
         await broadcast({"type": "room_update", **payload}, room=old_room)
 
 
-async def unlock_room_combat(room_id: str, expected_round: int):
-    """Maç başlangıcındaki 3 saniyelik hazırlanma süresinden sonra çatışmayı açar."""
-    await asyncio.sleep(3)
+async def unlock_room_combat(room_id: str, expected_round: int, delay: int = 10):
+    """Maç başlangıcındaki hazırlanma/silah seçimi süresinden sonra çatışmayı açar."""
+    await asyncio.sleep(delay)
     room = rooms.get(room_id)
     if not room or not room["started"] or room.get("roundId") != expected_round:
         return
@@ -378,8 +378,8 @@ async def websocket_endpoint(websocket: WebSocket):
 
                 payload = get_room_payload(room_id)
                 if payload:
-                    await broadcast({"type": "game_started", "countdown": 3, **payload}, room=room_id)
-                asyncio.create_task(unlock_room_combat(room_id, room["roundId"]))
+                    await broadcast({"type": "game_started", "countdown": 10, **payload}, room=room_id)
+                asyncio.create_task(unlock_room_combat(room_id, room["roundId"], 10))
 
             elif msg_type == "ping":
                 await send_personal(websocket, {

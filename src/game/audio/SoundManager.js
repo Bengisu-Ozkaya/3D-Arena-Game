@@ -181,14 +181,24 @@ export class SoundManager {
         source.stop(now + duration + 0.01);
     }
 
-    /** 1. Silah Atış Sesi (Paintball / Lazer patlaması — uzak rakiplerde mesafeye göre kısılır) */
-    playShoot(isRemote = false, distance = 0) {
+    /** 1. Silah Atış Sesi (Taramalı / Pompalı / Keskin Nişancı — uzak rakiplerde mesafeye göre kısılır) */
+    playShoot(isRemote = false, distance = 0, weaponId = 'rifle') {
         const vol = isRemote
             ? Math.max(0.08, Math.min(0.42, 1 - distance / 45))
             : 0.7;
 
-        this.playTone(170, 40, 0.13, 'sine', 0.65 * vol);
-        this.playNoise(0.09, 850, 'lowpass', 0.45 * vol);
+        if (weaponId === 'shotgun') {
+            this.playTone(135, 32, 0.2, 'triangle', 0.8 * vol);
+            this.playNoise(0.18, 680, 'lowpass', 0.65 * vol, 0, 1.1);
+            this.playNoise(0.07, 1650, 'bandpass', 0.35 * vol, 0.01, 1.8);
+        } else if (weaponId === 'sniper') {
+            this.playTone(240, 38, 0.24, 'sawtooth', 0.6 * vol);
+            this.playNoise(0.06, 2600, 'highpass', 0.5 * vol, 0, 1.2);
+            this.playNoise(0.24, 900, 'lowpass', 0.55 * vol, 0.02, 0.9);
+        } else {
+            this.playTone(170, 40, 0.13, 'sine', 0.65 * vol);
+            this.playNoise(0.09, 850, 'lowpass', 0.45 * vol);
+        }
     }
 
     /** 2. Boş Şarjör Tıkırtısı (250ms throttle ile spam önler) */
