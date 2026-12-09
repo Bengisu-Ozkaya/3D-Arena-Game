@@ -123,6 +123,15 @@ export class SoundManager {
         this.updateKeepAliveGain();
     }
 
+    /** Ana ses seviyesini 0.0 - 1.0 aralığında ayarlar (0.5 ≈ varsayılan 0.45 kazanç) */
+    setVolume(level01) {
+        const clamped = Math.max(0, Math.min(1, Number(level01) || 0));
+        this.defaultVolume = clamped * 0.9;
+        if (this.masterGain && this.ctx && !this.muted) {
+            this.masterGain.gain.setValueAtTime(this.defaultVolume, this.ctx.currentTime);
+        }
+    }
+
     /** Ortak osilatör (ton) sentezleyici yardımcısı */
     playTone(startFreq, endFreq, duration, type = 'sine', volume = 0.3, delay = 0) {
         const ctx = this.ensureContext();
@@ -208,6 +217,13 @@ export class SoundManager {
     playHitmarker() {
         this.playNoise(0.028, 1350, 'bandpass', 0.65, 0, 3.5);
         this.playTone(780, 420, 0.025, 'triangle', 0.25, 0);
+    }
+
+    /** 4.5. Kafadan Vuruş (Headshot) Metalik "Dink!" Sesi */
+    playHeadshot() {
+        this.playNoise(0.025, 2200, 'bandpass', 0.55, 0, 4.0);
+        this.playTone(1760, 1320, 0.09, 'triangle', 0.38, 0);
+        this.playTone(2640, 2200, 0.07, 'sine', 0.24, 0.015);
     }
 
     /** 5. Öldürme Onay Sesi: İki notalı yükselen tını */

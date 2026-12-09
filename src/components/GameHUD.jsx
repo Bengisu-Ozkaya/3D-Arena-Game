@@ -38,11 +38,8 @@ export function GameHUD({
   pickupToast,
   reloadSeq,
   matchCountdown,
-  isMuted,
   minimapCanvasRef,
-  onToggleMute,
   onPause,
-  onToggleFullscreen,
   onJump,
   onToggleCrouch,
   onStartFiring,
@@ -94,37 +91,21 @@ export function GameHUD({
         </button>
       )}
 
-      {/* Tam Ekran Butonu */}
-      {isRunning && (
-        <button
-          onPointerDown={(e) => {
-            e.stopPropagation()
-            onToggleFullscreen()
-          }}
-          style={{
-            position: 'absolute',
-            top: '20px',
-            left: '110px',
-            zIndex: 30,
-            padding: '8px 14px',
-            backgroundColor: 'rgba(0, 0, 0, 0.6)',
-            color: '#fff',
-            border: '1px solid rgba(255, 255, 255, 0.3)',
-            borderRadius: '4px',
-            cursor: 'pointer',
-          }}
-        >
-          ⛶ Tam Ekran
-        </button>
-      )}
-
-      {/* Anlık FPS, Ping ve Ses Aç/Kapa Butonu */}
+      {/* Anlık FPS ve Ping Göstergesi */}
       {isRunning && (
         <div
           style={{
             position: 'absolute',
             top: '62px',
             left: '20px',
+            padding: '5px 10px',
+            backgroundColor: 'rgba(0, 0, 0, 0.58)',
+            border: '1px solid rgba(255, 255, 255, 0.22)',
+            borderRadius: '6px',
+            fontFamily: 'monospace',
+            fontSize: '12px',
+            fontWeight: 'bold',
+            color: '#fff',
             display: 'flex',
             alignItems: 'center',
             gap: '8px',
@@ -132,43 +113,9 @@ export function GameHUD({
             zIndex: 30
           }}
         >
-          <div
-            style={{
-              padding: '5px 10px',
-              backgroundColor: 'rgba(0, 0, 0, 0.58)',
-              border: '1px solid rgba(255, 255, 255, 0.22)',
-              borderRadius: '6px',
-              fontFamily: 'monospace',
-              fontSize: '12px',
-              fontWeight: 'bold',
-              color: '#fff',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px'
-            }}
-          >
-            <span style={{ color: fps >= 50 ? '#00ff88' : '#ffd43b' }}>{fps} FPS</span>
-            <span style={{ opacity: 0.35 }}>|</span>
-            <span style={{ color: pingColor }}>{ping !== null ? `${ping} ms` : '-- ms'}</span>
-          </div>
-
-          <button
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={onToggleMute}
-            title={isMuted ? 'Sesi Aç' : 'Sesi Kapat'}
-            style={{
-              pointerEvents: 'auto',
-              padding: '4px 9px',
-              backgroundColor: 'rgba(0, 0, 0, 0.6)',
-              color: isMuted ? '#ff6b6b' : '#fff',
-              border: '1px solid rgba(255, 255, 255, 0.25)',
-              borderRadius: '6px',
-              fontSize: '13px',
-              cursor: 'pointer'
-            }}
-          >
-            {isMuted ? '🔇' : '🔊'}
-          </button>
+          <span style={{ color: fps >= 50 ? '#00ff88' : '#ffd43b' }}>{fps} FPS</span>
+          <span style={{ opacity: 0.35 }}>|</span>
+          <span style={{ color: pingColor }}>{ping !== null ? `${ping} ms` : '-- ms'}</span>
         </div>
       )}
 
@@ -275,10 +222,14 @@ export function GameHUD({
                 left: tick.left,
                 right: tick.right,
                 width: '2px',
-                height: hitmarker === 'kill' ? '9px' : '7px',
                 borderRadius: '1px',
-                backgroundColor: hitmarker === 'kill' ? '#ff3b3b' : '#ffffff',
-                boxShadow: hitmarker === 'kill' ? '0 0 6px rgba(255, 59, 59, 0.9)' : '0 0 3px #000',
+                height: hitmarker === 'hit' ? '7px' : '9px',
+                backgroundColor: hitmarker === 'kill' ? '#ff3b3b' : hitmarker === 'headshot' ? '#ffd43b' : '#ffffff',
+                boxShadow: hitmarker === 'kill'
+                  ? '0 0 6px rgba(255, 59, 59, 0.9)'
+                  : hitmarker === 'headshot'
+                    ? '0 0 7px rgba(255, 212, 59, 0.95)'
+                    : '0 0 3px #000',
                 transform: `rotate(${tick.rot})`
               }}
             />
@@ -491,7 +442,7 @@ export function GameHUD({
               <span style={{ color: item.killerTeam === 'blue' ? '#74c0fc' : '#ff8787' }}>
                 {item.killerTeam === 'blue' ? '🔵' : '🔴'} {item.killerName}
               </span>
-              <span style={{ opacity: 0.8 }}>🔫</span>
+              <span style={{ opacity: 0.9 }}>{item.isHead ? '🎯' : '🔫'}</span>
               <span style={{ color: item.victimTeam === 'blue' ? '#74c0fc' : '#ff8787' }}>
                 {item.victimTeam === 'blue' ? '🔵' : '🔴'} {item.victimName}
               </span>

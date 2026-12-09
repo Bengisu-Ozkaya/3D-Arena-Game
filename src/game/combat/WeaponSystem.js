@@ -131,10 +131,15 @@ export class WeaponSystem {
         this.raycaster.setFromCamera(this.screenCenter, this.camera)
 
         // Haritadaki duvar/hedefler + Odadaki diğer oyuncuların 3B gövdelerini tek listede tara:
-        const remoteMeshes = this.networkManager
-            ? Object.values(this.networkManager.remotePlayers).filter((m) => m.visible)
-            : [];
-        const shootables = [...this.arenaMap.mapGroup.children, ...remoteMeshes];
+        const remoteTargets = [];
+        if (this.networkManager) {
+            Object.values(this.networkManager.remotePlayers).forEach((m) => {
+                if (!m.visible) return;
+                remoteTargets.push(m);
+                if (m.userData.headMesh) remoteTargets.push(m.userData.headMesh);
+            });
+        }
+        const shootables = [...this.arenaMap.mapGroup.children, ...remoteTargets];
 
         // false = sadece ana gövdeleri tara (silah alt parçalarıyla karışmasın)
         const intersects = this.raycaster.intersectObjects(shootables, false);
@@ -156,7 +161,7 @@ export class WeaponSystem {
 
         // 2. Çarptığımız şey GERÇEK BİR RAKİP OYUNCU MU?
         if (hitObject.userData.playerId) {
-            this.networkManager?.sendHit(hitObject.userData.playerId);
+            this.networkManager?.sendHit(hitObject.userData.playerId, Boolean(hitObject.userData.isHead));
 
             // 3. Yoksa antrenman hedefi mi?
         } else if (hitObject.userData.isTarget) {

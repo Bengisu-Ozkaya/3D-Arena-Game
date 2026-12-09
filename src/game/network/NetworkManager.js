@@ -111,6 +111,7 @@ export class NetworkManager {
                         const teamColor = msg.player.team === 'blue' ? 0x2468ac : 0xe63946;
                         mesh.userData.teamColor = teamColor;
                         mesh.material.color.setHex(teamColor);
+                        mesh.userData.headMesh?.material.color.setHex(teamColor)
                         mesh.position.set(msg.player.x, msg.player.y, msg.player.z);
                         mesh.scale.y = 1.0;
                         mesh.userData.targetPos?.set(msg.player.x, msg.player.y, msg.player.z);
@@ -197,14 +198,23 @@ export class NetworkManager {
                 } else {
                     // Sunucu vuruşumuzu onayladıysa isabet (hitmarker) sesi ve × işareti tetikle:
                     if (msg.attackerId === this.myId) {
-                        this.soundManager?.playHitmarker();
-                        this.onStatsChange?.({ hitmarker: 'hit' });
+                        if (msg.isHead) {
+                            this.soundManager?.playHeadshot();
+                        } else {
+                            this.soundManager?.playHitmarker();
+                        }
+                        this.onStatsChange?.({ hitmarker: msg.isHead ? 'headshot' : 'hit' });
                     }
-                    // Rakip vuruldu! 3B gövdesini 120ms beyaza parlat (Vuruş hissi):
+                    // Rakip vuruldu! 3B gövdesini ve kafasını 120ms beyaza parlat (Vuruş hissi):
                     const mesh = this.remotePlayers[msg.targetId];
                     if (mesh) {
                         mesh.material.color.setHex(0xffffff);
-                        setTimeout(() => mesh.material.color.setHex(mesh.userData.teamColor || 0xe63946), 120);
+                        mesh.userData.headMesh?.material.color.setHex(0xffffff);
+                        setTimeout(() => {
+                            const restoreColor = mesh.userData.teamColor || 0xe63946;
+                            mesh.material.color.setHex(restoreColor);
+                            mesh.userData.headMesh?.material.color.setHex(restoreColor);
+                        }, 120);
                     }
                 }
             } else if (msg.type === 'player_killed') {
@@ -216,6 +226,7 @@ export class NetworkManager {
                     this.weaponSystem?.setAiming(false);
                 } else {
                     if (msg.killerId === this.myId) {
+                        if (msg.isHead) this.soundManager?.playHeadshot();
                         this.soundManager?.playKill();
                     }
                     // Rakip öldü -> 3 saniye boyunca 3B gövdesini gizle
@@ -230,7 +241,8 @@ export class NetworkManager {
                     killerName: killer.name,
                     killerTeam: killer.team,
                     victimName: victim.name,
-                    victimTeam: victim.team
+                    victimTeam: victim.team,
+                    isHead: Boolean(msg.isHead)
                 } : null;
 
                 const me = msg.players[this.myId];
@@ -264,7 +276,8 @@ export class NetworkManager {
                     killerName: killer.name,
                     killerTeam: killer.team,
                     victimName: victim.name,
-                    victimTeam: victim.team
+                    victimTeam: victim.team,
+                    isHead: Boolean(msg.isHead)
                 } : null;
 
                 this.onStatsChange?.({
@@ -392,6 +405,7 @@ export class NetworkManager {
                 const teamColor = p.team === 'blue' ? 0x2468ac : 0xe63946;
                 existing.userData.teamColor = teamColor;
                 existing.material.color.setHex(teamColor);
+                existing.userData.headMesh?.material.color.setHex(teamColor);
                 existing.visible = p.hp > 0;
                 this.refreshNameSprite(existing, p.name, p.team);
             }
@@ -462,11 +476,30 @@ export class NetworkManager {
         const adjustedY = p.y - 0.9 * (1 - initialScaleY);
 
         const teamColor = p.team === 'blue' ? 0x2468ac : 0xe63946;
-        const geo = new THREE.BoxGeometry(0.8, 1.8, 0.8);
+        const geo = new THREE.BoxGeometry(0.8, 1.35, 0.8);
+        geo.translate(0, -0.225, 0);
         const mat = new THREE.MeshStandardMaterial({ color: teamColor });
         const mesh = new THREE.Mesh(geo, mat);
         mesh.position.set(p.x, adjustedY, p.z);
         mesh.scale.y = initialScaleY;
+
+        const headGeo = new THREE.BoxGeometry(0.46, 0.45, 0.46);
+        const headMat = new THREE.MeshStandardMaterial({ color: teamColor });
+        const headMesh = new THREE.Mesh(headGeo, headMat);
+        headMesh.position.set(0, 0.675, 0);
+        headMesh.scale.y = 1 / initialScaleY;
+        headMesh.userData.playerId = p.id;
+        headMesh.userData.isHead = true;
+
+        // Rakibin baktığı yönü belli eden koyu vizör:
+        const visorGeo = new THREE.BoxGeometry(0.36, 0.12, 0.06);
+        const visorMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.2, metalness: 0.5 });
+        const visorMesh = new THREE.Mesh(visorGeo, visorMat);
+        visorMesh.position.set(0, 0.04, -0.23);
+        headMesh.add(visorMesh);
+
+        mesh.add(headMesh);
+        mesh.userData.headMesh = headMesh;
 
         mesh.userData.playerId = p.id;
         mesh.userData.teamColor = teamColor;
@@ -566,9 +599,9 @@ export class NetworkManager {
         }));
     }
 
-    sendHit(targetId) {
+    sendHit(targetId, isHead = false) {
         if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
-        this.ws.send(JSON.stringify({ type: 'hit', targetId }));
+        this.ws.send(JSON.stringify({ type: 'hit', targetId, isHead }));
     }
 
     sendCollectPickup(pickupId) {
@@ -590,6 +623,9 @@ export class NetworkManager {
                 mesh.scale.y += (mesh.userData.targetScaleY - mesh.scale.y) * lerpFactor;
                 if (mesh.userData.nameSprite) {
                     mesh.userData.nameSprite.scale.y = 0.45 / mesh.scale.y;
+                }
+                if (mesh.userData.headMesh) {
+                    mesh.userData.headMesh.scale.y = 1 / mesh.scale.y;
                 }
 
                 // Yakındaki rakiplerin mesafeye göre sönümlenen adım sesleri (ekstra ağ paketi olmadan):

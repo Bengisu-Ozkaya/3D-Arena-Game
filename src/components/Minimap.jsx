@@ -100,7 +100,8 @@ export function drawMinimap(canvas, state) {
       const isTeammate = mesh.userData.playerTeam === myTeam
 
       if (isTeammate) {
-        ctx.fillStyle = myTeam === 'blue' ? '#4dabf7' : '#ff6b6b'
+        // Hangi takımda olursak olalım takım arkadaşları her zaman YEŞİL (dost) görünür
+        ctx.fillStyle = '#22c55e'
         ctx.beginPath()
         ctx.arc(rx, ry, 5, 0, Math.PI * 2)
         ctx.fill()
@@ -145,10 +146,10 @@ export function drawMinimap(canvas, state) {
     const yaw = Math.atan2(state.forwardZ ?? -1, state.forwardX ?? 0)
     const halfFov = (55 * Math.PI) / 360
 
-    // Görüş konisi
+    // Görüş konisi (camgöbeği — yeşil takım arkadaşları ve kırmızı düşmanlardan net ayrılır)
     const coneGrad = ctx.createRadialGradient(px, py, 2, px, py, 40)
-    coneGrad.addColorStop(0, 'rgba(0, 255, 136, 0.34)')
-    coneGrad.addColorStop(1, 'rgba(0, 255, 136, 0.0)')
+    coneGrad.addColorStop(0, 'rgba(56, 189, 248, 0.36)')
+    coneGrad.addColorStop(1, 'rgba(56, 189, 248, 0.0)')
     ctx.fillStyle = coneGrad
     ctx.beginPath()
     ctx.moveTo(px, py)
@@ -156,12 +157,12 @@ export function drawMinimap(canvas, state) {
     ctx.closePath()
     ctx.fill()
 
-    // Yön oku (yerel oyuncu)
+    // Yön oku (yerel oyuncu — parlak beyaz)
     ctx.save()
     ctx.translate(px, py)
     ctx.rotate(yaw)
-    ctx.fillStyle = '#00ff88'
-    ctx.strokeStyle = '#071018'
+    ctx.fillStyle = '#ffffff'
+    ctx.strokeStyle = '#0ea5e9'
     ctx.lineWidth = 1.6
     ctx.beginPath()
     ctx.moveTo(8, 0)

@@ -43,7 +43,19 @@ function App() {
   const [isAiming, setIsAiming] = useState(false)
   const [reloadSeq, setReloadSeq] = useState(0)
   const [isTabScoreboardOpen, setIsTabScoreboardOpen] = useState(false)
-  const [isMuted, setIsMuted] = useState(false)
+  const [isMuted, setIsMuted] = useState(() => {
+    try { return localStorage.getItem('arena_muted') === '1' } catch { return false }
+  })
+  const [volume, setVolume] = useState(() => {
+    try {
+      const saved = Number(localStorage.getItem('arena_volume'))
+      return Number.isFinite(saved) && saved >= 0 && saved <= 100 && localStorage.getItem('arena_volume') !== null
+        ? Math.round(saved)
+        : 50
+    } catch {
+      return 50
+    }
+  })
   const [hitmarker, setHitmarker] = useState(null) // 'hit' | 'kill' | null
   const [pickupToast, setPickupToast] = useState(null) // { id, kind, text } | null
   const [matchCountdown, setMatchCountdown] = useState(null) // 3, 2, 1, 'BAŞLA!', null
@@ -118,8 +130,21 @@ function App() {
     setIsMuted((prev) => {
       const next = !prev
       soundManagerRef.current?.setMuted(next)
+      try { localStorage.setItem('arena_muted', next ? '1' : '0') } catch { }
       return next
     })
+  }
+
+  const handleVolumeChange = (nextPercent) => {
+    const clamped = Math.max(0, Math.min(100, Math.round(Number(nextPercent) || 0)))
+    setVolume(clamped)
+    try { localStorage.setItem('arena_volume', String(clamped)) } catch { }
+    soundManagerRef.current?.setVolume(clamped / 100)
+    if (clamped > 0 && isMuted) {
+      setIsMuted(false)
+      soundManagerRef.current?.setMuted(false)
+      try { localStorage.setItem('arena_muted', '0') } catch { }
+    }
   }
 
   // Oyuna girilen cihazın pc/telefon olduğunu söyler
@@ -127,6 +152,7 @@ function App() {
     window.matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
 
   const [isMobile, setIsMobile] = useState(checkIsMobile)
+  const [isFullscreen, setIsFullscreen] = useState(() => Boolean(document.fullscreenElement))
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
@@ -380,6 +406,8 @@ function App() {
 
     // 9. Prosedürel Ses Motoru (Web Audio API) ve Toplanabilir Kutular (Pickups)
     const soundManager = new SoundManager()
+    soundManager.setVolume(volume / 100)
+    soundManager.setMuted(isMuted)
     soundManagerRef.current = soundManager
     playerController.soundManager = soundManager
     weaponSystem.soundManager = soundManager
@@ -458,7 +486,9 @@ function App() {
 
     // Tam ekranda tarayıcının Ctrl+W (sekme kapatma) kısayolunu bile oyuna yönlendirir (Keyboard Lock API):
     const handleFullscreenChange = () => {
-      if (document.fullscreenElement) {
+      const full = Boolean(document.fullscreenElement)
+      setIsFullscreen(full)
+      if (full) {
         navigator.keyboard?.lock?.([
           'KeyW', 'KeyA', 'KeyS', 'KeyD',
           'Space', 'KeyC', 'KeyR', 'ControlLeft', 'ControlRight'
@@ -606,6 +636,12 @@ function App() {
             roomInfo={roomInfo}
             copiedId={copiedId}
             onCopyRoomId={handleCopyRoomId}
+            volume={volume}
+            isMuted={isMuted}
+            isFullscreen={isFullscreen}
+            onVolumeChange={handleVolumeChange}
+            onToggleMute={toggleMute}
+            onToggleFullscreen={toggleFullscreen}
             onResumeMatch={() => {
               startMatchLocally()
               lockDesktopPointer()
@@ -671,11 +707,8 @@ function App() {
         pickupToast={pickupToast}
         reloadSeq={reloadSeq}
         matchCountdown={matchCountdown}
-        isMuted={isMuted}
         minimapCanvasRef={minimapCanvasRef}
-        onToggleMute={toggleMute}
         onPause={pauseMatch}
-        onToggleFullscreen={toggleFullscreen}
         onJump={() => { if (!isCountdownActiveRef.current) playerControllerRef.current?.jump() }}
         onToggleCrouch={() => { if (!isCountdownActiveRef.current) playerControllerRef.current?.toggleCrouch() }}
         onStartFiring={() => { if (!isCountdownActiveRef.current) weaponSystemRef.current?.startFiring() }}

@@ -70,6 +70,12 @@ export function PauseScoreboard({
   roomInfo,
   copiedId,
   onCopyRoomId,
+  volume = 50,
+  isMuted = false,
+  isFullscreen = false,
+  onVolumeChange,
+  onToggleMute,
+  onToggleFullscreen,
   onResumeMatch,
   onLeaveRoom,
   isTabPreview = false
@@ -202,6 +208,87 @@ export function PauseScoreboard({
           }}
         />
       </div>
+
+      {/* Menü Ayarları: Ses Düzeyi + Tam Ekran (TAB önizlemesinde gizli kalır) */}
+      {!isTabPreview && (
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '8px',
+            padding: '10px 12px',
+            marginBottom: '12px',
+            borderRadius: '10px',
+            backgroundColor: 'rgba(255, 255, 255, 0.06)',
+            border: '1px solid rgba(255, 255, 255, 0.14)'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <button
+              onClick={onToggleMute}
+              title={isMuted ? 'Sesi Aç' : 'Sesi Kapat'}
+              style={{
+                padding: '5px 9px',
+                borderRadius: '6px',
+                border: '1px solid rgba(255, 255, 255, 0.22)',
+                backgroundColor: isMuted ? 'rgba(255, 82, 82, 0.2)' : 'rgba(0, 0, 0, 0.35)',
+                color: isMuted ? '#ff6b6b' : '#fff',
+                fontSize: '15px',
+                cursor: 'pointer'
+              }}
+            >
+              {isMuted || volume === 0 ? '🔇' : '🔊'}
+            </button>
+
+            <span style={{ fontSize: '13px', fontWeight: 'bold', whiteSpace: 'nowrap', opacity: 0.9 }}>
+              Ses Düzeyi
+            </span>
+
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={isMuted ? 0 : volume}
+              onChange={(e) => onVolumeChange?.(Number(e.target.value))}
+              style={{
+                flex: 1,
+                accentColor: '#00e676',
+                cursor: 'pointer'
+              }}
+            />
+
+            <span
+              style={{
+                minWidth: '38px',
+                textAlign: 'right',
+                fontFamily: 'monospace',
+                fontSize: '13px',
+                fontWeight: 'bold',
+                color: isMuted || volume === 0 ? '#ff6b6b' : '#00ff88'
+              }}
+            >
+              {isMuted ? 0 : volume}%
+            </span>
+          </div>
+
+          <button
+            onClick={onToggleFullscreen}
+            style={{
+              width: '100%',
+              padding: '8px 12px',
+              borderRadius: '7px',
+              border: '1px solid rgba(255, 255, 255, 0.22)',
+              backgroundColor: isFullscreen ? 'rgba(0, 230, 118, 0.16)' : 'rgba(0, 0, 0, 0.35)',
+              color: isFullscreen ? '#69f0ae' : '#fff',
+              fontSize: '13px',
+              fontWeight: 'bold',
+              cursor: 'pointer'
+            }}
+          >
+            {isFullscreen ? '⛶ Tam Ekrandan Çık' : '⛶ Tam Ekran'}
+          </button>
+        </div>
+      )}
 
       {/* Alt Aksiyon Butonları (TAB önizlemesinde gizle, sadece ipucu göster) */}
       {isTabPreview ? (

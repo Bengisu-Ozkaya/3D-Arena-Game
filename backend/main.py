@@ -13,6 +13,13 @@ TEAM_SPAWNS = {
 ROOM_ID_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 ALLOWED_TARGET_SCORES = (5, 50, 100, 150, 200, 250)
 
+# Sunucu yetkili silah hasar ve maksimum saçma tablosu: (gövde_hasarı, kafa_hasarı, max_pellet)
+WEAPON_STATS = {
+    "rifle": (25, 50, 1),
+    "shotgun": (12, 18, 7),
+    "sniper": (75, 100, 1),
+}
+
 # Haritadaki simetrik toplanabilir Can (+30 HP) ve Cephane (+30 Mermi) kutuları
 PICKUP_SPAWNS = (
     {"id": "health_center", "kind": "health", "x": 0.0, "y": 0.55, "z": 0.0, "amount": 30, "respawn": 15},
@@ -183,6 +190,7 @@ async def websocket_endpoint(websocket: WebSocket):
         "hp": 100,
         "kills": 0,
         "deaths": 0,
+        "weapon": "rifle",
     }
 
     # 2. Bağlanan oyuncuya kendi ID'sini gönder (henüz bir odada değil)
@@ -407,10 +415,18 @@ async def websocket_endpoint(websocket: WebSocket):
                 await broadcast({
                     "type": "player_shot",
                     "id": player_id,
+                    "weapon": players[player_id].get("weapon", "rifle"),
                     "start": msg["start"],
                     "end": msg["end"],
                     "normal": msg.get("normal"),
                 }, exclude_id=player_id, room=room_id)
+
+            elif msg_type == "select_weapon":
+                p = players[player_id]
+                weapon_id = msg.get("weapon")
+                if weapon_id not in WEAPON_STATS:
+                    continue
+                p["weapon"] = weapon_id
 
             elif msg_type == "collect_pickup":
                 p = players[player_id]
@@ -466,8 +482,17 @@ async def websocket_endpoint(websocket: WebSocket):
                 if target.get("room") != room_id or target["team"] == attacker["team"]:
                     continue  # Aynı takımdaki arkadaşına (Friendly Fire) hasar verme!
 
-                # Her mermi 25 hasar vurur (4 mermide ölür)
-                target["hp"] -= 25
+                weapon_id = attacker.get("weapon", "rifle")
+                body_dmg, head_dmg, max_pellets = WEAPON_STATS.get(weapon_id, (25, 50, 1))
+                try:
+                    raw_count = int(msg.get("count", 1))
+                except (TypeError, ValueError):
+                    raw_count = 1
+                pellet_count = max(1, min(max_pellets, raw_count))
+
+                is_head = bool(msg.get("isHead", False))
+                damage = (head_dmg if is_head else body_dmg) * pellet_count
+                target["hp"] -= damage
 
                 if target["hp"] <= 0:
                     target["hp"] = 0
@@ -490,6 +515,7 @@ async def websocket_endpoint(websocket: WebSocket):
                             "scores": room["scores"],
                             "targetScore": room["targetScore"],
                             "players": room_players,
+                            "isHead": is_head,
                         }, room=room_id)
                     else:
                         await broadcast({
@@ -498,6 +524,7 @@ async def websocket_endpoint(websocket: WebSocket):
                             "victimId": target_id,
                             "scores": room["scores"],
                             "players": room_players,
+                            "isHead": is_head,
                         }, room=room_id)
 
                         # Diğer oyuncuları dondurmadan arka planda 3 saniyelik respawn başlat!
@@ -510,6 +537,7 @@ async def websocket_endpoint(websocket: WebSocket):
                         "attackerId": player_id,
                         "attackerPos": {"x": attacker["x"], "z": attacker["z"]},
                         "hp": target["hp"],
+                        "isHead": is_head,
                     }, room=room_id)
 
     except WebSocketDisconnect:
