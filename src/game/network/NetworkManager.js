@@ -28,6 +28,60 @@ export class NetworkManager {
         this.connect();
     }
 
+    /** Kullanıcı girdisini geçerli WebSocket adresine çevirir (Örn: '192.168.1.35' -> 'ws://192.168.1.35:8000/ws') */
+    normalizeServerUrl(raw) {
+        const trimmed = (raw || '').trim();
+        if (!trimmed) return '';
+        if (/^wss?:\/\//i.test(trimmed)) {
+            return trimmed.endsWith('/ws') ? trimmed : `${trimmed.replace(/\/+$/, '')}/ws`;
+        }
+        const cleaned = trimmed.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+        const hasPortOrPath = cleaned.includes(':') || cleaned.includes('/');
+        if (cleaned.includes('/')) {
+            return `ws://${cleaned}`;
+        }
+        return hasPortOrPath ? `ws://${cleaned}/ws` : `ws://${cleaned}:8000/ws`;
+    }
+
+    getWsUrl() {
+        try {
+            const saved = localStorage.getItem('arena_server_url');
+            if (saved && saved.trim()) {
+                return this.normalizeServerUrl(saved);
+            }
+        } catch { }
+
+        const envUrl = import.meta.env?.VITE_WS_URL;
+        if (envUrl && envUrl.trim()) {
+            return this.normalizeServerUrl(envUrl);
+        }
+
+        const host = window.location.hostname || 'localhost';
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        return `${protocol}//${host}:8000/ws`;
+    }
+
+    setServerUrl(rawInput) {
+        const trimmed = (rawInput || '').trim();
+        try {
+            if (trimmed) {
+                localStorage.setItem('arena_server_url', trimmed);
+            } else {
+                localStorage.removeItem('arena_server_url');
+            }
+        } catch { }
+
+        clearTimeout(this.reconnectTimer);
+        clearInterval(this.pingInterval);
+        if (this.ws) {
+            this.ws.onclose = null;
+            this.ws.close();
+            this.ws = null;
+        }
+        this.onLobbyChange?.({ connected: false });
+        this.connect();
+    }
+
     connect() {
         if (this.isDisposed) return;
         if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
@@ -35,19 +89,19 @@ export class NetworkManager {
         }
         clearTimeout(this.reconnectTimer);
 
-        // PC'de 'localhost', telefonda '192.168.x.x' otomatik algılanır!
-        const host = window.location.hostname;
-        this.ws = new WebSocket(`ws://${host}:8000/ws`);
+        this.ws = new WebSocket(this.getWsUrl());
 
         this.ws.onclose = () => {
             clearInterval(this.pingInterval);
+            this.onLobbyChange?.({ connected: false });
             if (!this.isDisposed) {
-                this.reconnectTimer = setTimeout(() => this.connect(), 1000);
+                this.reconnectTimer = setTimeout(() => this.connect(), 1200);
             }
         };
 
         this.ws.onopen = () => {
             console.log('🌐 Multiplayer sunucusuna bağlandı!');
+            this.onLobbyChange?.({ connected: true });
             if (this.pendingMessage) {
                 const payload = this.pendingMessage;
                 this.pendingMessage = null;
@@ -327,9 +381,13 @@ export class NetworkManager {
                     if (this.weaponSystem) {
                         this.weaponSystem.resetAllWeapons(true);
                     }
-                    this.onStatsChange?.({ hp: 100, isDead: false });
+                    this.onStatsChange?.({
+                        hp: 100,
+                        isDead: false,
+                        spawnProtection: msg.spawnProtection ?? 3
+                    });
                 } else {
-                    // Rakip 3 saniye sonra yeni köşede tekrar belirsin!
+                    // Rakip 3 saniye sonra yeni köşede tekrar belirsin (3sn dokunulmazlık şeffaflığıyla):
                     const mesh = this.remotePlayers[msg.id];
                     if (mesh) {
                         mesh.position.set(msg.spawn.x, msg.spawn.y, msg.spawn.z);
@@ -337,6 +395,17 @@ export class NetworkManager {
                         mesh.userData.targetPos?.set(msg.spawn.x, msg.spawn.y, msg.spawn.z);
                         mesh.userData.targetScaleY = 1.0;
                         mesh.visible = true;
+
+                        const protSec = msg.spawnProtection ?? 3;
+                        mesh.userData.invulnerableUntil = performance.now() + protSec * 1000;
+                        mesh.material.transparent = true;
+                        mesh.material.depthWrite = false;
+                        mesh.material.needsUpdate = true;
+                        if (mesh.userData.headMesh) {
+                            mesh.userData.headMesh.material.transparent = true;
+                            mesh.userData.headMesh.material.depthWrite = false;
+                            mesh.userData.headMesh.material.needsUpdate = true;
+                        }
                     }
                 }
             } else if (msg.type === 'pickup_collected') {
@@ -632,7 +701,31 @@ export class NetworkManager {
     update(delta = 0.016) {
         // 1. DİĞER OYUNCULARI HER KAREDE (60/120 FPS) HEDEF KONUMA YUMUŞAKÇA KAYDIR (Lerp):
         const lerpFactor = Math.min(1, 18 * delta);
+        const nowAnim = performance.now();
         Object.values(this.remotePlayers).forEach((mesh) => {
+            // 3sn Doğma Dokunulmazlığı: Saydam <-> Opak yanıp sönme (blink) efekti
+            if (mesh.userData.invulnerableUntil) {
+                if (nowAnim < mesh.userData.invulnerableUntil) {
+                    const pulse = 0.15 + 0.8 * (0.5 + 0.5 * Math.sin(nowAnim * 0.022));
+                    mesh.material.opacity = pulse;
+                    if (mesh.userData.headMesh) {
+                        mesh.userData.headMesh.material.opacity = pulse;
+                    }
+                } else {
+                    mesh.userData.invulnerableUntil = 0;
+                    mesh.material.transparent = false;
+                    mesh.material.opacity = 1;
+                    mesh.material.depthWrite = true;
+                    mesh.material.needsUpdate = true;
+                    if (mesh.userData.headMesh) {
+                        mesh.userData.headMesh.material.transparent = false;
+                        mesh.userData.headMesh.material.opacity = 1;
+                        mesh.userData.headMesh.material.depthWrite = true;
+                        mesh.userData.headMesh.material.needsUpdate = true;
+                    }
+                }
+            }
+
             if (mesh.userData.targetPos) {
                 const prevX = mesh.position.x;
                 const prevZ = mesh.position.z;

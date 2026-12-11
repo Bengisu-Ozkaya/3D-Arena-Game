@@ -188,7 +188,7 @@ export function Minimap({ canvasRef, isMobile }) {
     <div
       style={{
         position: 'absolute',
-        top: isMobile ? '94px' : '102px',
+        top: isMobile ? '58px' : '64px',
         left: isMobile ? '14px' : '20px',
         width: `${displaySize}px`,
         height: `${displaySize}px`,

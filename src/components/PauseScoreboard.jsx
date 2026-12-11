@@ -10,7 +10,7 @@ function TeamStatsTable({ title, players, myId, hostId, theme }) {
         borderRadius: '10px',
         backgroundColor: theme.bg,
         border: `1px solid ${theme.border}`,
-        minHeight: '130px'
+        minHeight: '72px'
       }}
     >
       <div style={{ fontSize: '13px', fontWeight: 'bold', color: theme.titleColor, marginBottom: '8px', textAlign: 'center' }}>
@@ -76,6 +76,7 @@ export function PauseScoreboard({
   isMuted = false,
   isFullscreen = false,
   currentWeapon = 'rifle',
+  canSwitchWeapon = false,
   onSelectWeapon,
   onVolumeChange,
   onToggleMute,
@@ -92,6 +93,7 @@ export function PauseScoreboard({
 
   return (
     <div
+      className="scrollable-modal"
       style={{
         position: 'absolute',
         top: '50%',
@@ -100,11 +102,10 @@ export function PauseScoreboard({
         zIndex: isTabPreview ? 34 : 35,
         width: '92%',
         maxWidth: '540px',
-        maxHeight: '92vh',
+        maxHeight: '88dvh',
         overflowY: 'auto',
-        touchAction: 'pan-y',
         pointerEvents: isTabPreview ? 'none' : 'auto',
-        padding: '18px 20px',
+        padding: '14px 16px',
         backgroundColor: isTabPreview ? 'rgba(16, 18, 26, 0.72)' : 'rgba(16, 18, 26, 0.94)',
         border: '1px solid rgba(255, 255, 255, 0.2)',
         borderRadius: '14px',
@@ -205,7 +206,7 @@ export function PauseScoreboard({
           players={bluePlayers}
           myId={roomInfo.myId}
           hostId={roomInfo.hostId}
-          theme={{
+          theme={{  
             bg: 'rgba(36, 104, 172, 0.18)',
             border: 'rgba(36, 104, 172, 0.5)',
             titleColor: '#74c0fc'
@@ -292,29 +293,31 @@ export function PauseScoreboard({
             {isFullscreen ? '⛶ Tam Ekrandan Çık' : '⛶ Tam Ekran'}
           </button>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
-            {WEAPON_LIST.map((w) => {
-              const active = w.id === currentWeapon
-              return (
-                <button
-                  key={w.id}
-                  onClick={() => onSelectWeapon?.(w.id)}
-                  style={{
-                    padding: '7px 6px',
-                    borderRadius: '7px',
-                    border: active ? '1.5px solid #00ff88' : '1px solid rgba(255,255,255,0.2)',
-                    backgroundColor: active ? 'rgba(0, 230, 118, 0.2)' : 'rgba(0, 0, 0, 0.35)',
-                    color: active ? '#69f0ae' : '#fff',
-                    fontSize: '12px',
-                    fontWeight: 'bold',
-                    cursor: 'pointer'
-                  }}
-                >
-                  {w.icon} {w.name}
-                </button>
-              )
-            })}
-          </div>
+          {canSwitchWeapon && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
+              {WEAPON_LIST.map((w) => {
+                const active = w.id === currentWeapon
+                return (
+                  <button
+                    key={w.id}
+                    onClick={() => onSelectWeapon?.(w.id)}
+                    style={{
+                      padding: '7px 6px',
+                      borderRadius: '7px',
+                      border: active ? '1.5px solid #00ff88' : '1px solid rgba(255,255,255,0.2)',
+                      backgroundColor: active ? 'rgba(0, 230, 118, 0.2)' : 'rgba(0, 0, 0, 0.35)',
+                      color: active ? '#69f0ae' : '#fff',
+                      fontSize: '12px',
+                      fontWeight: 'bold',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {w.icon} {w.name}
+                  </button>
+                )
+              })}
+            </div>
+          )}
         </div>
       )}
 

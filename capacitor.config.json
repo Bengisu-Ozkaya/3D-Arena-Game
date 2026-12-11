@@ -1,0 +1,9 @@
+{
+  "appId": "com.arenafps.game",
+  "appName": "3D Arena FPS",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  }
+}

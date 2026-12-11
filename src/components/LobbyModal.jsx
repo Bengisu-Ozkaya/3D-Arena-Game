@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { WEAPON_LIST } from '../game/combat/WeaponConfigs'
 
 const inputStyle = {
@@ -116,6 +117,9 @@ export function LobbyModal({
   setLobbyError,
   copiedId,
   roomInfo,
+  serverUrlInput = '',
+  serverConnected = false,
+  onApplyServerUrl,
   currentWeapon = 'rifle',
   onSelectWeapon,
   onCreateRoom,
@@ -127,6 +131,8 @@ export function LobbyModal({
   onStartGame
 }) {
   const roomPlayersList = Object.values(roomInfo.players || {})
+  const [showServerBox, setShowServerBox] = useState(false)
+  const [draftServerUrl, setDraftServerUrl] = useState(serverUrlInput)
   const redPlayers = roomPlayersList.filter((p) => p.team === 'red')
   const bluePlayers = roomPlayersList.filter((p) => p.team === 'blue')
   const isHost = Boolean(roomInfo.myId && roomInfo.hostId === roomInfo.myId)
@@ -147,6 +153,7 @@ export function LobbyModal({
 
   return (
     <div
+      className="scrollable-modal"
       style={{
         position: 'absolute',
         top: '50%',
@@ -155,10 +162,9 @@ export function LobbyModal({
         zIndex: 35,
         width: '92%',
         maxWidth: lobbyStep === 'lobby' ? '500px' : '350px',
-        maxHeight: '92vh',
+        maxHeight: '88dvh',
         overflowY: 'auto',
-        touchAction: 'pan-y',
-        padding: '18px 20px',
+        padding: '14px 16px',
         backgroundColor: 'rgba(16, 18, 26, 0.93)',
         border: '1px solid rgba(255, 255, 255, 0.18)',
         borderRadius: '14px',
@@ -234,6 +240,70 @@ export function LobbyModal({
             >
               🔑 Odaya Katıl
             </button>
+          </div>
+
+          {/* Sunucu Bağlantı Durumu & APK/Wi-Fi Sunucu IP Ayarı */}
+          <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px solid rgba(255,255,255,0.12)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px' }}>
+              <span style={{ color: serverConnected ? '#00ff88' : '#ff8787', fontWeight: 'bold' }}>
+                {serverConnected ? '🟢 Sunucuya Bağlı' : '🔴 Sunucu Bağlantısı Yok'}
+              </span>
+              <button
+                onClick={() => {
+                  setDraftServerUrl(serverUrlInput)
+                  setShowServerBox((v) => !v)
+                }}
+                style={{
+                  padding: '3px 8px',
+                  borderRadius: '6px',
+                  border: '1px solid rgba(255,255,255,0.22)',
+                  backgroundColor: 'rgba(255,255,255,0.08)',
+                  color: '#fff',
+                  fontSize: '11px',
+                  cursor: 'pointer'
+                }}
+              >
+                🌐 Sunucu Ayarı
+              </button>
+            </div>
+
+            {showServerBox && (
+              <div style={{ marginTop: '8px', display: 'flex', gap: '6px' }}>
+                <input
+                  type="text"
+                  value={draftServerUrl}
+                  placeholder="Örn: 192.168.1.35 veya wss://..."
+                  onChange={(e) => setDraftServerUrl(e.target.value)}
+                  onKeyDown={(e) => {
+                    e.stopPropagation()
+                    if (e.key === 'Enter') {
+                      onApplyServerUrl?.(draftServerUrl)
+                      setShowServerBox(false)
+                    }
+                  }}
+                  style={{ ...inputStyle, padding: '7px 10px', fontSize: '12px' }}
+                />
+                <button
+                  onClick={() => {
+                    onApplyServerUrl?.(draftServerUrl)
+                    setShowServerBox(false)
+                  }}
+                  style={{
+                    padding: '7px 12px',
+                    borderRadius: '8px',
+                    border: 'none',
+                    backgroundColor: '#00e676',
+                    color: '#111',
+                    fontSize: '12px',
+                    fontWeight: 'bold',
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap'
+                  }}
+                >
+                  Bağlan
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

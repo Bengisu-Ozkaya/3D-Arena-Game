@@ -28,6 +28,8 @@ export function GameHUD({
   damageFlash,
   damageIndicators = [],
   respawnTimer,
+  spawnProtection = 0,
+  canSwitchWeapon = false,
   matchResult,
   isHost,
   fps,
@@ -78,52 +80,73 @@ export function GameHUD({
 
   return (
     <>
-      {/* Duraklat / Skor Tablosu Butonu */}
-      {isRunning && (
-        <button
-          onClick={onPause}
-          style={{
-            position: 'absolute',
-            top: '20px',
-            left: '20px',
-            zIndex: 10,
-            padding: '8px 14px',
-            backgroundColor: 'rgba(0, 0, 0, 0.6)',
-            color: '#fff',
-            border: '1px solid rgba(255, 255, 255, 0.3)',
-            borderRadius: '4px',
-            cursor: 'pointer',
-          }}
-        >
-          ⏸ Menü
-        </button>
-      )}
-
-      {/* Anlık FPS ve Ping Göstergesi */}
+      {/* Sol Üst Çubuk: Menü + FPS/Ping (+ Mobilde Silah Menüsü) */}
       {isRunning && (
         <div
           style={{
             position: 'absolute',
-            top: '62px',
-            left: '20px',
-            padding: '5px 10px',
-            backgroundColor: 'rgba(0, 0, 0, 0.58)',
-            border: '1px solid rgba(255, 255, 255, 0.22)',
-            borderRadius: '6px',
-            fontFamily: 'monospace',
-            fontSize: '12px',
-            fontWeight: 'bold',
-            color: '#fff',
+            top: isMobile ? '14px' : '20px',
+            left: isMobile ? '14px' : '20px',
             display: 'flex',
             alignItems: 'center',
             gap: '8px',
-            pointerEvents: 'none',
             zIndex: 30
           }}
         >
-          <span style={{ color: fps >= 50 ? '#00ff88' : '#ffd43b' }}>{fps} FPS</span>
-          <span style={{ opacity: 0.35 }}>|</span>
-          <span style={{ color: pingColor }}>{ping !== null ? `${ping} ms` : '-- ms'}</span>
+          <button
+            onClick={onPause}
+            style={{
+              padding: '7px 12px',
+              backgroundColor: 'rgba(0, 0, 0, 0.6)',
+              color: '#fff',
+              border: '1px solid rgba(255, 255, 255, 0.3)',
+              borderRadius: '6px',
+              cursor: 'pointer'
+            }}
+          >
+            ⏸ Menü
+          </button>
+
+          <div
+            style={{
+              padding: '6px 10px',
+              backgroundColor: 'rgba(0, 0, 0, 0.58)',
+              border: '1px solid rgba(255, 255, 255, 0.22)',
+              borderRadius: '6px',
+              fontFamily: 'monospace',
+              fontSize: '12px',
+              fontWeight: 'bold',
+              color: '#fff',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              pointerEvents: 'none'
+            }}
+          >
+            <span style={{ color: fps >= 50 ? '#00ff88' : '#ffd43b' }}>{fps} FPS</span>
+            <span style={{ opacity: 0.35 }}>|</span>
+            <span style={{ color: pingColor }}>{ping !== null ? `${ping} ms` : '-- ms'}</span>
+          </div>
+
+          {isMobile && canSwitchWeapon && (
+            <button
+              onPointerDown={(e) => {
+                e.stopPropagation()
+                onToggleWeaponMenu?.()
+              }}
+              style={{
+                padding: '7px 10px',
+                backgroundColor: isWeaponMenuOpen ? 'rgba(0, 230, 118, 0.3)' : 'rgba(0, 0, 0, 0.6)',
+                color: isWeaponMenuOpen ? '#69f0ae' : '#fff',
+                border: isWeaponMenuOpen ? '1px solid #00ff88' : '1px solid rgba(255, 255, 255, 0.3)',
+                borderRadius: '6px',
+                fontWeight: 'bold',
+                cursor: 'pointer'
+              }}
+            >
+              {activeWeaponCfg.icon} Silah
+            </button>
+          )}
         </div>
       )}
 
@@ -336,9 +359,10 @@ export function GameHUD({
         </div>
       )}
 
-      {/* B Tuşu Silah Seçim Menüsü (Buy Menu) */}
+      {/* B Tuşu / Mobil Silah Seçim Menüsü (Buy Menu) */}
       {isRunning && isWeaponMenuOpen && (
         <div
+          className="scrollable-modal"
           onPointerDown={(e) => e.stopPropagation()}
           style={{
             position: 'absolute',
@@ -348,7 +372,9 @@ export function GameHUD({
             zIndex: 36,
             width: '92%',
             maxWidth: '460px',
-            padding: '18px 20px',
+            maxHeight: '88dvh',
+            overflowY: 'auto',
+            padding: '14px 16px',
             borderRadius: '14px',
             backgroundColor: 'rgba(14, 17, 26, 0.94)',
             border: '1.5px solid rgba(0, 255, 136, 0.4)',
@@ -526,8 +552,8 @@ export function GameHUD({
         </div>
       )}
 
-      {/* Sağ Alt: Aktif Silah ve [B] Silah Menüsü Kısayolu (Masaüstü) */}
-      {isRunning && !isMobile && (
+      {/* Sağ Alt: Aktif Silah ve [B] Silah Menüsü Kısayolu (Sadece silah seçimi açıkken) */}
+      {isRunning && !isMobile && canSwitchWeapon && (
         <button
           onPointerDown={(e) => {
             e.stopPropagation()
@@ -712,9 +738,10 @@ export function GameHUD({
         </div>
       )}
 
-      {/* Ölüm ve 3 Saniye Respawn Geri Sayım Ekranı */}
+      {/* Ölüm ve 3 Saniye Respawn Geri Sayım Ekranı (+ Yeni Silah Seçimi) */}
       {respawnTimer > 0 && (
         <div
+          className="scrollable-modal"
           style={{
             position: 'absolute',
             inset: 0,
@@ -724,13 +751,54 @@ export function GameHUD({
             flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'center',
+            padding: '16px',
             color: '#fff',
             fontFamily: 'monospace',
             zIndex: 40
           }}
         >
-          <div style={{ fontSize: '42px', fontWeight: 'bold', marginBottom: '10px' }}>💀 ÖLDÜN!</div>
-          <div style={{ fontSize: '22px' }}>Yeniden doğuluyor: {respawnTimer}...</div>
+          <div style={{ fontSize: '38px', fontWeight: 'bold', marginBottom: '6px' }}>💀 ÖLDÜN!</div>
+          <div style={{ fontSize: '20px', marginBottom: '16px' }}>Yeniden doğuluyor: {respawnTimer}...</div>
+
+          <div
+            style={{
+              backgroundColor: 'rgba(14, 17, 26, 0.88)',
+              border: '1px solid rgba(255,255,255,0.22)',
+              borderRadius: '12px',
+              padding: '12px 14px',
+              width: '100%',
+              maxWidth: '420px'
+            }}
+          >
+            <div style={{ fontSize: '12px', opacity: 0.85, textAlign: 'center', marginBottom: '8px', fontWeight: 'bold' }}>
+              🔫 SONRAKİ SİLAHINI SEÇ (1 / 2 / 3)
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
+              {WEAPON_LIST.map((w, idx) => {
+                const active = w.id === currentWeapon
+                return (
+                  <button
+                    key={w.id}
+                    onClick={() => onSelectWeapon?.(w.id)}
+                    style={{
+                      padding: '8px 6px',
+                      borderRadius: '8px',
+                      border: active ? '1.5px solid #00ff88' : '1px solid rgba(255,255,255,0.22)',
+                      backgroundColor: active ? 'rgba(0, 230, 118, 0.24)' : 'rgba(255,255,255,0.08)',
+                      color: active ? '#69f0ae' : '#fff',
+                      fontFamily: 'sans-serif',
+                      fontSize: '12px',
+                      fontWeight: 'bold',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <div>[{idx + 1}] {w.icon}</div>
+                    <div style={{ marginTop: '2px' }}>{w.name}</div>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
         </div>
       )}
 

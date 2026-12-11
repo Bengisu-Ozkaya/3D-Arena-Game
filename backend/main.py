@@ -1,6 +1,7 @@
 import asyncio
 import json
 import random
+import time
 import uuid
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
@@ -159,6 +160,7 @@ async def respawn_player(player_id: str, expected_room: str):
     team = p.get("team", "red")
     new_spawn = random.choice(TEAM_SPAWNS.get(team, TEAM_SPAWNS["red"]))
     p["hp"] = 100
+    p["invulnerableUntil"] = time.monotonic() + 3.0
     p["x"], p["y"], p["z"] = new_spawn
     p["rotY"] = 3.14159 if team == "red" else 0
 
@@ -167,6 +169,7 @@ async def respawn_player(player_id: str, expected_room: str):
         "id": player_id,
         "team": team,
         "spawn": {"x": new_spawn[0], "y": new_spawn[1], "z": new_spawn[2]},
+        "spawnProtection": 3,
     }, room=expected_room)
 
 
@@ -188,6 +191,7 @@ async def websocket_endpoint(websocket: WebSocket):
         "rotY": 0,
         "crouch": False,
         "hp": 100,
+        "invulnerableUntil": 0.0,
         "kills": 0,
         "deaths": 0,
         "weapon": "rifle",
@@ -378,8 +382,8 @@ async def websocket_endpoint(websocket: WebSocket):
 
                 payload = get_room_payload(room_id)
                 if payload:
-                    await broadcast({"type": "game_started", "countdown": 10, **payload}, room=room_id)
-                asyncio.create_task(unlock_room_combat(room_id, room["roundId"], 10))
+                    await broadcast({"type": "game_started", "countdown": 5, **payload}, room=room_id)
+                asyncio.create_task(unlock_room_combat(room_id, room["roundId"], 5))
 
             elif msg_type == "ping":
                 await send_personal(websocket, {
@@ -425,6 +429,16 @@ async def websocket_endpoint(websocket: WebSocket):
                 p = players[player_id]
                 weapon_id = msg.get("weapon")
                 if weapon_id not in WEAPON_STATS:
+                    continue
+                room = rooms.get(p.get("room"))
+                can_switch = (
+                    not room
+                    or not room["started"]
+                    or not room.get("combatReady", False)
+                    or p["hp"] <= 0
+                    or time.monotonic() < p.get("invulnerableUntil", 0.0)
+                )
+                if not can_switch:
                     continue
                 p["weapon"] = weapon_id
 
@@ -481,6 +495,8 @@ async def websocket_endpoint(websocket: WebSocket):
                     continue
                 if target.get("room") != room_id or target["team"] == attacker["team"]:
                     continue  # Aynı takımdaki arkadaşına (Friendly Fire) hasar verme!
+                if time.monotonic() < target.get("invulnerableUntil", 0.0):
+                    continue  # Doğduktan sonraki 3 saniye dokunulmazlık (Spawn Protection)!
 
                 weapon_id = attacker.get("weapon", "rifle")
                 body_dmg, head_dmg, max_pellets = WEAPON_STATS.get(weapon_id, (25, 50, 1))

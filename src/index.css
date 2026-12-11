@@ -39,3 +39,10 @@ html, body, #root {
     transform: translate(-50%, -50%) scale(0.97);
   }
 }
+
+/* Mobilde yatay ekranda menü/lobi/silah panellerinin parmakla rahatça kaydırılmasını sağlar */
+.scrollable-modal,
+.scrollable-modal * {
+  touch-action: pan-y !important;
+  -webkit-overflow-scrolling: touch;
+}

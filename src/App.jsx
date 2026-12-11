@@ -34,7 +34,11 @@ function App() {
   const [damageFlash, setDamageFlash] = useState(false)
   const [damageIndicators, setDamageIndicators] = useState([]) // [{ id, angle }]
   const [respawnTimer, setRespawnTimer] = useState(0) // 0 = hayatta, 3/2/1 = ölü geri sayım
+  const [spawnProtection, setSpawnProtection] = useState(0) // Doğduktan sonraki 3sn dokunulmazlık
   const respawnTimersRef = useRef([])
+  const spawnProtTimersRef = useRef([])
+  const isSpawnProtectedRef = useRef(false)
+  const isDeadRef = useRef(false)
 
   // FPS, Ping, Kill Feed, Dinamik Crosshair & Şarjör Barı, TAB Skor, Maç Başlangıç Sayacı
   const [fps, setFps] = useState(60)
@@ -78,6 +82,10 @@ function App() {
   const [roomIdInput, setRoomIdInput] = useState('')
   const [lobbyError, setLobbyError] = useState('')
   const [copiedId, setCopiedId] = useState(false)
+  const [serverUrlInput, setServerUrlInput] = useState(() => {
+    try { return localStorage.getItem('arena_server_url') || '' } catch { return '' }
+  })
+  const [serverConnected, setServerConnected] = useState(false)
   const [matchResult, setMatchResult] = useState(null)
   const [roomInfo, setRoomInfo] = useState({
     myId: null,
@@ -94,7 +102,33 @@ function App() {
   const clearRespawnCountdown = () => {
     respawnTimersRef.current.forEach((id) => clearTimeout(id))
     respawnTimersRef.current = []
+    isDeadRef.current = false
     setRespawnTimer(0)
+  }
+
+  const clearSpawnProtection = () => {
+    spawnProtTimersRef.current.forEach((id) => clearTimeout(id))
+    spawnProtTimersRef.current = []
+    isSpawnProtectedRef.current = false
+    setSpawnProtection(0)
+  }
+
+  const startSpawnProtection = (seconds = 3) => {
+    clearSpawnProtection()
+    isSpawnProtectedRef.current = true
+    setSpawnProtection(seconds)
+    const timers = []
+    for (let s = seconds - 1; s >= 1; s--) {
+      timers.push(setTimeout(() => setSpawnProtection(s), (seconds - s) * 1000))
+    }
+    timers.push(setTimeout(() => {
+      isSpawnProtectedRef.current = false
+      setSpawnProtection(0)
+      if (isWeaponMenuOpenRef.current) {
+        setWeaponMenu(false, true)
+      }
+    }, seconds * 1000))
+    spawnProtTimersRef.current = timers
   }
 
   const clearMatchCountdown = () => {
@@ -243,6 +277,7 @@ function App() {
   const handleLeaveRoom = () => {
     pauseMatch()
     clearRespawnCountdown()
+    clearSpawnProtection()
     clearMatchCountdown()
     setKillFeed([])
     setDamageIndicators([])
@@ -261,6 +296,11 @@ function App() {
     }))
     setLobbyError('')
     setLobbyStep('menu')
+  }
+
+  const handleApplyServerUrl = (nextUrl) => {
+    setServerUrlInput(nextUrl)
+    networkManagerRef.current?.setServerUrl(nextUrl)
   }
 
   const handleCopyRoomId = () => {
@@ -381,7 +421,9 @@ function App() {
         }
         if (stats.isDead === true) {
           setWeaponMenu(false, false)
+          clearSpawnProtection()
           clearRespawnCountdown()
+          isDeadRef.current = true
           setRespawnTimer(3)
           respawnTimersRef.current = [
             setTimeout(() => setRespawnTimer(2), 1000),
@@ -389,9 +431,15 @@ function App() {
           ]
         } else if (stats.isDead === false) {
           clearRespawnCountdown()
+          if (stats.spawnProtection) {
+            startSpawnProtection(stats.spawnProtection)
+          }
         }
       },
       (info) => {
+        if (info.connected !== undefined) {
+          setServerConnected(Boolean(info.connected))
+        }
         if (info.error) {
           setLobbyError(info.error)
           return
@@ -416,12 +464,14 @@ function App() {
         } else if (info.event === 'game_started') {
           setLobbyError('')
           clearRespawnCountdown()
+          clearSpawnProtection()
           setKillFeed([])
           setMatchResult(null)
           setLobbyStep('lobby')
           startMatchCountdown(info.countdown ?? 10)
         } else if (info.event === 'match_ended') {
           clearMatchCountdown()
+          clearSpawnProtection()
           pauseMatch()
           clearRespawnCountdown()
           setMatchResult({
@@ -489,27 +539,29 @@ function App() {
     window.addEventListener('mousedown', handleMouseDown)
     window.addEventListener('mouseup', handleMouseUp)
 
-    // Silah Menüsü (B), Menü içi 1/2/3 seçimi, Reload (R) ve TAB Skor Tablosu tuşları
+    // Silah Menüsü (B — sadece hazırlanma, ölüm veya 3sn dokunulmazlık sırasında), Reload (R) ve TAB
     const handleReloadKey = (e) => {
       if (!isRunningAnimRef.current) return
 
-      if (e.code === 'KeyB' && playerHpRef.current > 0) {
+      const canSwitchNow = isCountdownActiveRef.current || isDeadRef.current || isSpawnProtectedRef.current
+
+      if (e.code === 'KeyB' && canSwitchNow && !isDeadRef.current) {
         e.preventDefault()
         setWeaponMenu(!isWeaponMenuOpenRef.current, true)
         return
       }
 
-      if (isWeaponMenuOpenRef.current) {
+      if (isWeaponMenuOpenRef.current || isDeadRef.current) {
         if (e.code === 'Digit1') {
           weaponSystem.setWeapon('rifle')
-          setWeaponMenu(false, true)
+          if (isWeaponMenuOpenRef.current) setWeaponMenu(false, true)
         } else if (e.code === 'Digit2') {
           weaponSystem.setWeapon('shotgun')
-          setWeaponMenu(false, true)
+          if (isWeaponMenuOpenRef.current) setWeaponMenu(false, true)
         } else if (e.code === 'Digit3') {
           weaponSystem.setWeapon('sniper')
-          setWeaponMenu(false, true)
-        } else if (e.code === 'Escape') {
+          if (isWeaponMenuOpenRef.current) setWeaponMenu(false, true)
+        } else if (e.code === 'Escape' && isWeaponMenuOpenRef.current) {
           setWeaponMenu(false, true)
         }
         return
@@ -630,6 +682,7 @@ function App() {
     return () => {
       cancelAnimationFrame(animationFrameId)
       clearRespawnCountdown()
+      clearSpawnProtection()
       clearMatchCountdown()
       clearTimeout(bloomTimerRef.current)
       clearTimeout(hitmarkerTimerRef.current)
@@ -664,6 +717,14 @@ function App() {
     if (!checkIsMobile()) playerControllerRef.current?.safeLockPointer()
   }
 
+  // Silah seçimi yalnızca maç öncesi geri sayımda, ölünce veya doğduktan sonraki 3sn dokunulmazlıkta açıktır
+  const canSwitchWeapon = Boolean(
+    !roomInfo.started ||
+    (matchCountdown !== null && matchCountdown !== 'BAŞLA!') ||
+    respawnTimer > 0 ||
+    spawnProtection > 0
+  )
+
   return (
     <div
       onContextMenu={(e) => e.preventDefault()} // Uzun basınca / sağ tıklayınca açılan menüyü iptal eder
@@ -695,6 +756,7 @@ function App() {
             isMuted={isMuted}
             isFullscreen={isFullscreen}
             currentWeapon={currentWeapon}
+            canSwitchWeapon={canSwitchWeapon}
             onSelectWeapon={handleSelectWeapon}
             onVolumeChange={handleVolumeChange}
             onToggleMute={toggleMute}
@@ -721,7 +783,11 @@ function App() {
             setLobbyError={setLobbyError}
             copiedId={copiedId}
             roomInfo={roomInfo}
+            serverUrlInput={serverUrlInput}
+            serverConnected={serverConnected}
+            onApplyServerUrl={handleApplyServerUrl}
             currentWeapon={currentWeapon}
+            canSwitchWeapon={canSwitchWeapon}
             onSelectWeapon={handleSelectWeapon}
             onCreateRoom={handleCreateRoom}
             onJoinRoom={handleJoinRoom}
@@ -755,6 +821,8 @@ function App() {
         damageFlash={damageFlash}
         damageIndicators={damageIndicators}
         respawnTimer={respawnTimer}
+        spawnProtection={spawnProtection}
+        canSwitchWeapon={canSwitchWeapon}
         matchResult={matchResult}
         isHost={Boolean(roomInfo.myId && roomInfo.hostId === roomInfo.myId)}
         fps={fps}
