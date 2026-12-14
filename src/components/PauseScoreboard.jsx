@@ -75,6 +75,7 @@ export function PauseScoreboard({
   volume = 50,
   isMuted = false,
   isFullscreen = false,
+  showFullscreenToggle = true,
   currentWeapon = 'rifle',
   canSwitchWeapon = false,
   onSelectWeapon,
@@ -276,22 +277,24 @@ export function PauseScoreboard({
             </span>
           </div>
 
-          <button
-            onClick={onToggleFullscreen}
-            style={{
-              width: '100%',
-              padding: '8px 12px',
-              borderRadius: '7px',
-              border: '1px solid rgba(255, 255, 255, 0.22)',
-              backgroundColor: isFullscreen ? 'rgba(0, 230, 118, 0.16)' : 'rgba(0, 0, 0, 0.35)',
-              color: isFullscreen ? '#69f0ae' : '#fff',
-              fontSize: '13px',
-              fontWeight: 'bold',
-              cursor: 'pointer'
-            }}
-          >
-            {isFullscreen ? '⛶ Tam Ekrandan Çık' : '⛶ Tam Ekran'}
-          </button>
+          {showFullscreenToggle && (
+            <button
+              onClick={onToggleFullscreen}
+              style={{
+                width: '100%',
+                padding: '8px 12px',
+                borderRadius: '7px',
+                border: '1px solid rgba(255, 255, 255, 0.22)',
+                backgroundColor: isFullscreen ? 'rgba(0, 230, 118, 0.16)' : 'rgba(0, 0, 0, 0.35)',
+                color: isFullscreen ? '#69f0ae' : '#fff',
+                fontSize: '13px',
+                fontWeight: 'bold',
+                cursor: 'pointer'
+              }}
+            >
+              {isFullscreen ? '⛶ Tam Ekrandan Çık' : '⛶ Tam Ekran'}
+            </button>
+          )}
 
           {canSwitchWeapon && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>

@@ -37,6 +37,11 @@ def create_room_pickups() -> dict[str, dict]:
 
 app = FastAPI()
 
+@app.get("/health")
+async def health_check():
+    """Bulut platformlarının (Cloud Run / Render) sunucu sağlık kontrolü."""
+    return {"status": "ok", "rooms": len(rooms), "players": len(players)}
+
 # Aktif WebSocket bağlantıları, oyuncular ve lobi odaları
 connections: dict[str, WebSocket] = {}
 players: dict[str, dict] = {}

@@ -206,6 +206,7 @@ function App() {
     window.matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
 
   const [isMobile, setIsMobile] = useState(checkIsMobile)
+  const isNativeApp = Boolean(window.Capacitor?.isNativePlatform?.())
   const [isFullscreen, setIsFullscreen] = useState(() => Boolean(document.fullscreenElement))
 
   const handleSelectWeapon = (weaponId, closeBuyMenu = false) => {
@@ -588,6 +589,19 @@ function App() {
       weaponSystem.setAiming(false)
     }
 
+    // Masaüstünde (Web ve .exe) ESC'ye basılıp fare kilidi çıkınca Menü (PauseScoreboard) otomatik açılsın:
+    const handlePointerUnlock = () => {
+      if (
+        isRunningAnimRef.current &&
+        !isWeaponMenuOpenRef.current &&
+        !isDeadRef.current &&
+        !isCountdownActiveRef.current
+      ) {
+        pauseMatch()
+      }
+    }
+    playerController.controls.addEventListener('unlock', handlePointerUnlock)
+
     window.addEventListener('keydown', handleReloadKey)
     window.addEventListener('keydown', handleTabDown, { capture: true })
     window.addEventListener('keyup', handleTabUp)
@@ -696,6 +710,7 @@ function App() {
       window.removeEventListener('keydown', handleTabDown, { capture: true })
       window.removeEventListener('keyup', handleTabUp)
       window.removeEventListener('blur', handleWindowBlur)
+      playerController.controls.removeEventListener('unlock', handlePointerUnlock)
       document.removeEventListener('fullscreenchange', handleFullscreenChange)
       window.removeEventListener('beforeunload', handleBeforeUnload)
       navigator.keyboard?.unlock?.()
@@ -755,6 +770,7 @@ function App() {
             volume={volume}
             isMuted={isMuted}
             isFullscreen={isFullscreen}
+            showFullscreenToggle={!isNativeApp}
             currentWeapon={currentWeapon}
             canSwitchWeapon={canSwitchWeapon}
             onSelectWeapon={handleSelectWeapon}
