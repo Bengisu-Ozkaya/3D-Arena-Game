@@ -3,7 +3,9 @@ import json
 import random
 import time
 import uuid
+from pathlib import Path
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.staticfiles import StaticFiles
 
 # Haritadaki takım doğma noktaları (18m genişliğindeki yüksek turkuaz siperlerin arkasında)
 TEAM_SPAWNS = {
@@ -565,3 +567,9 @@ async def websocket_endpoint(websocket: WebSocket):
         connections.pop(player_id, None)
         await remove_player_from_room(player_id)
         players.pop(player_id, None)
+
+
+# Web Production Build (dist/) klasörü mevcutsa FastAPI üzerinden doğrudan servis et:
+DIST_DIR = Path(__file__).resolve().parent.parent / "dist"
+if DIST_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=str(DIST_DIR), html=True), name="frontend")

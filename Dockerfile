@@ -6,8 +6,9 @@ WORKDIR /app
 COPY backend/requirements.txt ./backend/requirements.txt
 RUN pip install --no-cache-dir -r backend/requirements.txt
 
-# Ardından sadece backend kaynak kodlarını al
+# Ardından backend kaynak kodlarını ve Web Production Build (dist/) çıktısını al
 COPY backend ./backend
+COPY dist ./dist
 
 # Bulut servisleri (Cloud Run / Render) PORT ortam değişkenini kendisi verir; yerelde 8000 kullanılır
 EXPOSE 8000
