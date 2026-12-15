@@ -9,6 +9,7 @@ import { SoundManager } from "./game/audio/SoundManager"
 import { LobbyModal } from "./components/LobbyModal"
 import { GameHUD } from "./components/GameHUD"
 import { PauseScoreboard } from "./components/PauseScoreboard"
+import { HowToPlayModal } from "./components/HowToPlayModal"
 import { drawMinimap } from "./components/Minimap"
 
 function App() {
@@ -64,6 +65,8 @@ function App() {
     }
   })
   const [hitmarker, setHitmarker] = useState(null) // 'hit' | 'kill' | null
+  const [emptyAmmoAlert, setEmptyAmmoAlert] = useState(null) // 'reload' | 'no_ammo' | null
+  const [showHowToPlay, setShowHowToPlay] = useState(false)
   const [pickupToast, setPickupToast] = useState(null) // { id, kind, text } | null
   const [matchCountdown, setMatchCountdown] = useState(null) // 3, 2, 1, 'BAŞLA!', null
   const isCountdownActiveRef = useRef(false)
@@ -71,6 +74,7 @@ function App() {
   const countdownTimersRef = useRef([])
   const bloomTimerRef = useRef(null)
   const hitmarkerTimerRef = useRef(null)
+  const emptyAmmoTimerRef = useRef(null)
   const pickupToastTimerRef = useRef(null)
   const prevReloadingRef = useRef(false)
 
@@ -366,6 +370,11 @@ function App() {
     weaponSystem.onWeaponChange = (weaponId) => {
       setCurrentWeapon(weaponId)
     }
+    weaponSystem.onEmptyShot = (reserve) => {
+      setEmptyAmmoAlert(reserve > 0 ? 'reload' : 'no_ammo')
+      clearTimeout(emptyAmmoTimerRef.current)
+      emptyAmmoTimerRef.current = setTimeout(() => setEmptyAmmoAlert(null), 1000)
+    }
     weaponSystem.onAimChange = (aiming) => {
       setIsAiming(aiming)
       playerController.setAiming(aiming)
@@ -524,7 +533,7 @@ function App() {
         if (e.button === 0) {
           weaponSystem.startFiring()
         } else if (e.button === 2) {
-          weaponSystem.setAiming(true)
+          weaponSystem.toggleAiming()
         }
       }
     }
@@ -532,8 +541,6 @@ function App() {
     const handleMouseUp = (e) => {
       if (e.button === 0) {
         weaponSystem.stopFiring()
-      } else if (e.button === 2) {
-        weaponSystem.setAiming(false)
       }
     }
 
@@ -700,6 +707,7 @@ function App() {
       clearMatchCountdown()
       clearTimeout(bloomTimerRef.current)
       clearTimeout(hitmarkerTimerRef.current)
+      clearTimeout(emptyAmmoTimerRef.current)
       clearTimeout(pickupToastTimerRef.current)
       window.removeEventListener('pointerdown', handleAudioUnlock, { capture: true })
       window.removeEventListener('keydown', handleAudioUnlock, { capture: true })
@@ -777,6 +785,7 @@ function App() {
             onVolumeChange={handleVolumeChange}
             onToggleMute={toggleMute}
             onToggleFullscreen={toggleFullscreen}
+            onOpenHowToPlay={() => setShowHowToPlay(true)}
             onResumeMatch={() => {
               startMatchLocally()
               lockDesktopPointer()
@@ -802,6 +811,7 @@ function App() {
             serverUrlInput={serverUrlInput}
             serverConnected={serverConnected}
             onApplyServerUrl={handleApplyServerUrl}
+            onOpenHowToPlay={() => setShowHowToPlay(true)}
             currentWeapon={currentWeapon}
             canSwitchWeapon={canSwitchWeapon}
             onSelectWeapon={handleSelectWeapon}
@@ -851,6 +861,7 @@ function App() {
         onToggleWeaponMenu={() => setWeaponMenu(!isWeaponMenuOpenRef.current, true)}
         onSelectWeapon={(w) => handleSelectWeapon(w, true)}
         hitmarker={hitmarker}
+        emptyAmmoAlert={emptyAmmoAlert}
         pickupToast={pickupToast}
         reloadSeq={reloadSeq}
         matchCountdown={matchCountdown}
@@ -871,6 +882,9 @@ function App() {
           setLobbyStep('lobby')
         }}
       />
+
+      {/* Nasıl Oynanır? Bilgi Paneli */}
+      {showHowToPlay && <HowToPlayModal onClose={() => setShowHowToPlay(false)} />}
     </div>
   )
 }

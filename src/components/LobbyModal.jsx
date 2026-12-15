@@ -120,6 +120,7 @@ export function LobbyModal({
   serverUrlInput = '',
   serverConnected = false,
   onApplyServerUrl,
+  onOpenHowToPlay,
   currentWeapon = 'rifle',
   onSelectWeapon,
   onCreateRoom,
@@ -242,68 +243,25 @@ export function LobbyModal({
             </button>
           </div>
 
-          {/* Sunucu Bağlantı Durumu & APK/Wi-Fi Sunucu IP Ayarı */}
+          {/* Nasıl Oynanır Butonu */}
           <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px solid rgba(255,255,255,0.12)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px' }}>
-              <span style={{ color: serverConnected ? '#00ff88' : '#ff8787', fontWeight: 'bold' }}>
-                {serverConnected ? '🟢 Sunucuya Bağlı' : '🔴 Sunucu Bağlantısı Yok'}
-              </span>
+            <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
               <button
-                onClick={() => {
-                  setDraftServerUrl(serverUrlInput)
-                  setShowServerBox((v) => !v)
-                }}
+                onClick={onOpenHowToPlay}
                 style={{
-                  padding: '3px 8px',
-                  borderRadius: '6px',
-                  border: '1px solid rgba(255,255,255,0.22)',
-                  backgroundColor: 'rgba(255,255,255,0.08)',
-                  color: '#fff',
-                  fontSize: '11px',
+                  padding: '6px 14px',
+                  borderRadius: '7px',
+                  border: '1px solid rgba(0, 255, 136, 0.35)',
+                  backgroundColor: 'rgba(0, 230, 118, 0.14)',
+                  color: '#69f0ae',
+                  fontSize: '12px',
+                  fontWeight: 'bold',
                   cursor: 'pointer'
                 }}
               >
-                🌐 Sunucu Ayarı
+                📖 Nasıl Oynanır?
               </button>
             </div>
-
-            {showServerBox && (
-              <div style={{ marginTop: '8px', display: 'flex', gap: '6px' }}>
-                <input
-                  type="text"
-                  value={draftServerUrl}
-                  placeholder="Örn: 192.168.1.35 veya wss://..."
-                  onChange={(e) => setDraftServerUrl(e.target.value)}
-                  onKeyDown={(e) => {
-                    e.stopPropagation()
-                    if (e.key === 'Enter') {
-                      onApplyServerUrl?.(draftServerUrl)
-                      setShowServerBox(false)
-                    }
-                  }}
-                  style={{ ...inputStyle, padding: '7px 10px', fontSize: '12px' }}
-                />
-                <button
-                  onClick={() => {
-                    onApplyServerUrl?.(draftServerUrl)
-                    setShowServerBox(false)
-                  }}
-                  style={{
-                    padding: '7px 12px',
-                    borderRadius: '8px',
-                    border: 'none',
-                    backgroundColor: '#00e676',
-                    color: '#111',
-                    fontSize: '12px',
-                    fontWeight: 'bold',
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap'
-                  }}
-                >
-                  Bağlan
-                </button>
-              </div>
-            )}
           </div>
         </div>
       )}

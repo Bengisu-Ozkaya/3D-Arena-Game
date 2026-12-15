@@ -18,6 +18,8 @@ export class WeaponSystem {
         this.isAiming = false;   // Sağ tık ile nişan alma (ADS) aktif mi?
         this.onAimChange = null; // HUD ve PlayerController'a ADS durumu bildirimi
         this.onWeaponChange = null; // HUD'a aktif silah bildirimi
+        this.onEmptyShot = null; // Mermi 0 iken ateş edilmeye çalışıldığında HUD uyarısı
+        this.lastEmptyNotify = 0;
         this.hipFov = 55;
         this.recoilZ = 0;        // Geri tepme ofseti (hem normal hem ADS'te akıcı çalışır)
         this.lastShotTime = 0;   // Son merminin atıldığı zaman
@@ -238,6 +240,11 @@ export class WeaponSystem {
         if (this.isReloading) return;
         if (this.ammo <= 0) {
             this.soundManager?.playEmptyClick();
+            const nowEmpty = performance.now();
+            if (nowEmpty - this.lastEmptyNotify >= 300) {
+                this.lastEmptyNotify = nowEmpty;
+                this.onEmptyShot?.(this.reserveAmmo);
+            }
             return;
         }
 

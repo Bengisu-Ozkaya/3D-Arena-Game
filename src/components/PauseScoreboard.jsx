@@ -82,6 +82,7 @@ export function PauseScoreboard({
   onVolumeChange,
   onToggleMute,
   onToggleFullscreen,
+  onOpenHowToPlay,
   onResumeMatch,
   onLeaveRoom,
   isTabPreview = false
@@ -295,6 +296,23 @@ export function PauseScoreboard({
               {isFullscreen ? '⛶ Tam Ekrandan Çık' : '⛶ Tam Ekran'}
             </button>
           )}
+
+          <button
+            onClick={onOpenHowToPlay}
+            style={{
+              width: '100%',
+              padding: '8px 12px',
+              borderRadius: '7px',
+              border: '1px solid rgba(0, 255, 136, 0.3)',
+              backgroundColor: 'rgba(0, 230, 118, 0.12)',
+              color: '#69f0ae',
+              fontSize: '13px',
+              fontWeight: 'bold',
+              cursor: 'pointer'
+            }}
+          >
+            📖 Nasıl Oynanır?
+          </button>
 
           {canSwitchWeapon && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>

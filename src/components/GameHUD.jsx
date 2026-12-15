@@ -42,6 +42,7 @@ export function GameHUD({
   onToggleWeaponMenu,
   onSelectWeapon,
   hitmarker,
+  emptyAmmoAlert = null,
   pickupToast,
   reloadSeq,
   matchCountdown,
@@ -294,6 +295,34 @@ export function GameHUD({
               }}
             />
           ))}
+        </div>
+      )}
+
+      {/* Boş Şarjör Görsel Uyarısı (Ses kapalıyken bile mermi bittiği anında anlaşılır) */}
+      {isRunning && emptyAmmoAlert && !ammoInfo.isReloading && (
+        <div
+          style={{
+            position: 'absolute',
+            top: 'calc(50% + 28px)',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            padding: '5px 12px',
+            borderRadius: '8px',
+            backgroundColor: 'rgba(120, 12, 12, 0.88)',
+            border: '1.5px solid #ff5252',
+            color: '#fff',
+            fontFamily: 'monospace',
+            fontSize: '12px',
+            fontWeight: 'bold',
+            whiteSpace: 'nowrap',
+            boxShadow: '0 0 14px rgba(255, 59, 59, 0.55)',
+            pointerEvents: 'none',
+            zIndex: 23
+          }}
+        >
+          {emptyAmmoAlert === 'reload'
+            ? (isMobile ? '⚠️ MERMİ BİTTİ! Cephaneye Dokun' : '⚠️ MERMİ BİTTİ! [R] Şarjör Değiştir')
+            : '🚫 CEPHANE TÜKENDİ! Cephane Kutusu Bul'}
         </div>
       )}
 
