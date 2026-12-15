@@ -66,6 +66,8 @@ function App() {
   })
   const [hitmarker, setHitmarker] = useState(null) // 'hit' | 'kill' | null
   const [emptyAmmoAlert, setEmptyAmmoAlert] = useState(null) // 'reload' | 'no_ammo' | null
+  const [streakBanner, setStreakBanner] = useState(null) // { id, count, text } | null
+  const [killedBy, setKilledBy] = useState(null) // { name, team, isHead } | null
   const [showHowToPlay, setShowHowToPlay] = useState(false)
   const [pickupToast, setPickupToast] = useState(null) // { id, kind, text } | null
   const [matchCountdown, setMatchCountdown] = useState(null) // 3, 2, 1, 'BAŞLA!', null
@@ -75,6 +77,7 @@ function App() {
   const bloomTimerRef = useRef(null)
   const hitmarkerTimerRef = useRef(null)
   const emptyAmmoTimerRef = useRef(null)
+  const streakTimerRef = useRef(null)
   const pickupToastTimerRef = useRef(null)
   const prevReloadingRef = useRef(false)
 
@@ -318,9 +321,10 @@ function App() {
   useEffect(() => {
     if (!mountRef.current) return
 
-    // 1. Sahne oluşturma
+    // 1. Sahne oluşturma ve atmosferik derinlik sisi (Fog)
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color('#1a1a1a') // Koyu gri arka plan
+    scene.background = new THREE.Color('#1a1e28')
+    scene.fog = new THREE.Fog('#1a1e28', 28, 84)
 
     // 2. Arenayı yükleme
     const arenaMap = new ArenaMap(scene)
@@ -408,6 +412,14 @@ function App() {
         if (stats.hp !== undefined) {
           playerHpRef.current = stats.hp
         }
+        if (stats.streakBanner) {
+          setStreakBanner(stats.streakBanner)
+          clearTimeout(streakTimerRef.current)
+          streakTimerRef.current = setTimeout(() => setStreakBanner(null), 2200)
+        }
+        if (stats.killedBy !== undefined) {
+          setKilledBy(stats.killedBy)
+        }
         if (stats.pickupToast) {
           setPickupToast(stats.pickupToast)
           clearTimeout(pickupToastTimerRef.current)
@@ -440,6 +452,7 @@ function App() {
             setTimeout(() => setRespawnTimer(1), 2000)
           ]
         } else if (stats.isDead === false) {
+          setKilledBy(null)
           clearRespawnCountdown()
           if (stats.spawnProtection) {
             startSpawnProtection(stats.spawnProtection)
@@ -708,6 +721,7 @@ function App() {
       clearTimeout(bloomTimerRef.current)
       clearTimeout(hitmarkerTimerRef.current)
       clearTimeout(emptyAmmoTimerRef.current)
+      clearTimeout(streakTimerRef.current)
       clearTimeout(pickupToastTimerRef.current)
       window.removeEventListener('pointerdown', handleAudioUnlock, { capture: true })
       window.removeEventListener('keydown', handleAudioUnlock, { capture: true })
@@ -862,6 +876,8 @@ function App() {
         onSelectWeapon={(w) => handleSelectWeapon(w, true)}
         hitmarker={hitmarker}
         emptyAmmoAlert={emptyAmmoAlert}
+        streakBanner={streakBanner}
+        killedBy={killedBy}
         pickupToast={pickupToast}
         reloadSeq={reloadSeq}
         matchCountdown={matchCountdown}

@@ -242,6 +242,14 @@ export class SoundManager {
         this.playTone(990, 990, 0.12, 'triangle', 0.34, 0.075);
     }
 
+    /** 5.5. Seri Öldürme (Kill Streak) Coşkulu Yükselen Akor */
+    playStreak(streak = 2) {
+        const base = streak >= 5 ? 660 : streak === 4 ? 620 : streak === 3 ? 587 : 523;
+        this.playTone(base, base, 0.09, 'triangle', 0.28, 0);
+        this.playTone(base * 1.25, base * 1.25, 0.1, 'triangle', 0.3, 0.08);
+        this.playTone(base * 1.5, base * 1.5, 0.18, 'triangle', 0.34, 0.16);
+    }
+
     /** 6. Hasar Alma Tok Darbe Sesi: Göğüs/yelek çarpması ("küt!") */
     playDamage() {
         this.playTone(210, 65, 0.095, 'triangle', 0.55, 0);

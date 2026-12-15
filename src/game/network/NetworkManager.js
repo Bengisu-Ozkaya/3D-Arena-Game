@@ -15,6 +15,7 @@ export class NetworkManager {
 
         this.myId = null;
         this.myTeam = 'red';
+        this.killStreak = 0; // Ölmeden art arda öldürme serisi
         this.remotePlayers = {}; // Diğer oyuncuların 3B modelleri: { id: mesh }
         this.pendingMessage = null; // WebSocket henüz açılmadan lobi komutu verilirse bekletmek için
 
@@ -194,6 +195,7 @@ export class NetworkManager {
                     }
                 }
             } else if (msg.type === 'game_started') {
+                this.killStreak = 0;
                 this.syncRoomPlayers(msg.players);
                 if (msg.pickups) this.pickupManager?.syncPickups(msg.pickups);
 
@@ -287,16 +289,30 @@ export class NetworkManager {
                     }
                 }
             } else if (msg.type === 'player_killed') {
+                let streakBanner = null;
                 if (msg.victimId === this.myId) {
                     // Biz öldük -> 3 saniye boyunca hareket, nişan ve ateşi kilitle!
+                    this.killStreak = 0;
                     this.soundManager?.playDeath();
                     this.playerController.setEnabled(false);
                     this.weaponSystem?.stopFiring();
                     this.weaponSystem?.setAiming(false);
                 } else {
                     if (msg.killerId === this.myId) {
+                        this.killStreak += 1;
                         if (msg.isHead) this.soundManager?.playHeadshot();
                         this.soundManager?.playKill();
+                        if (this.killStreak >= 2) {
+                            this.soundManager?.playStreak(this.killStreak);
+                            const label = this.killStreak === 2
+                                ? '🔥 2x ÇİFTE ÖLDÜRME!'
+                                : this.killStreak === 3
+                                    ? '⚡ 3x ÜÇLÜ SERİ!'
+                                    : this.killStreak === 4
+                                        ? '💥 4x DÖRTLÜ KATLİAM!'
+                                        : `👑 ${this.killStreak}x DURDURULAMAZ!`;
+                            streakBanner = { id: Date.now(), count: this.killStreak, text: label };
+                        }
                     }
                     // Rakip öldü -> 3 saniye boyunca 3B gövdesini gizle
                     const mesh = this.remotePlayers[msg.victimId];
@@ -314,6 +330,10 @@ export class NetworkManager {
                     isHead: Boolean(msg.isHead)
                 } : null;
 
+                const killedBy = (msg.victimId === this.myId && killer)
+                    ? { name: killer.name, team: killer.team, isHead: Boolean(msg.isHead) }
+                    : undefined;
+
                 const me = msg.players[this.myId];
                 if (me || killEvent) {
                     this.onStatsChange?.({
@@ -322,6 +342,8 @@ export class NetworkManager {
                         deaths: me?.deaths,
                         damaged: msg.victimId === this.myId,
                         isDead: msg.victimId === this.myId,
+                        killedBy,
+                        streakBanner,
                         hitmarker: msg.killerId === this.myId ? 'kill' : undefined,
                         killEvent
                     });
@@ -664,6 +686,7 @@ export class NetworkManager {
     }
 
     leaveRoom() {
+        this.killStreak = 0;
         Object.keys(this.remotePlayers).forEach((id) => this.removeRemotePlayer(id));
         this.pickupManager?.clear();
         this.lastSentState = null;

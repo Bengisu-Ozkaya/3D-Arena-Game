@@ -43,6 +43,8 @@ export function GameHUD({
   onSelectWeapon,
   hitmarker,
   emptyAmmoAlert = null,
+  streakBanner = null,
+  killedBy = null,
   pickupToast,
   reloadSeq,
   matchCountdown,
@@ -665,6 +667,34 @@ export function GameHUD({
         />
       )}
 
+      {/* Seri Öldürme (Kill Streak) Duyuru Bandı */}
+      {isRunning && streakBanner && (
+        <div
+          key={streakBanner.id}
+          style={{
+            position: 'absolute',
+            top: '92px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            padding: '7px 18px',
+            borderRadius: '999px',
+            backgroundColor: 'rgba(18, 12, 6, 0.88)',
+            border: '1.5px solid #ffd43b',
+            color: '#ffd43b',
+            fontFamily: 'monospace',
+            fontSize: '15px',
+            fontWeight: 'bold',
+            letterSpacing: '0.8px',
+            whiteSpace: 'nowrap',
+            boxShadow: '0 0 18px rgba(255, 212, 59, 0.5)',
+            pointerEvents: 'none',
+            zIndex: 28
+          }}
+        >
+          {streakBanner.text}
+        </div>
+      )}
+
       {/* Üst Orta: Oda, Takım ve Takım Skoru (Kırmızı | Mavi) */}
       {isRunning && (
         <div
@@ -787,6 +817,28 @@ export function GameHUD({
           }}
         >
           <div style={{ fontSize: '38px', fontWeight: 'bold', marginBottom: '6px' }}>💀 ÖLDÜN!</div>
+          {killedBy && (
+            <div
+              style={{
+                marginBottom: '8px',
+                padding: '5px 14px',
+                borderRadius: '999px',
+                backgroundColor: 'rgba(0, 0, 0, 0.55)',
+                border: '1px solid rgba(255, 255, 255, 0.2)',
+                fontSize: '14px',
+                fontFamily: 'sans-serif',
+                fontWeight: 'bold'
+              }}
+            >
+              Seni vuran:{' '}
+              <span style={{ color: killedBy.team === 'blue' ? '#74c0fc' : '#ff8787' }}>
+                {killedBy.team === 'blue' ? '🔵' : '🔴'} {killedBy.name}
+              </span>
+              {killedBy.isHead && (
+                <span style={{ color: '#ffd43b', marginLeft: '6px' }}>🎯 Kafadan!</span>
+              )}
+            </div>
+          )}
           <div style={{ fontSize: '20px', marginBottom: '16px' }}>Yeniden doğuluyor: {respawnTimer}...</div>
 
           <div

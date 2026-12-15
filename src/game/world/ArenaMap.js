@@ -46,15 +46,94 @@ export class ArenaMap {
 
   /**
    * 2. ZEMİN (FLOOR):
-   * 60x60 birimlik geniş bir arena zemini.
+   * 60x60 birimlik taktiksel ızgara, orta alan çemberi ve takım üs çizgileri içeren prosedürel zemin.
    */
+  createFloorTexture() {
+    const size = 1024;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+
+    // Koyu taktiksel antrasit zemin
+    ctx.fillStyle = '#4c525e';
+    ctx.fillRect(0, 0, size, size);
+
+    // Kırmızı (Kuzey) ve Mavi (Güney) üs bölgeleri için hafif renk vurgusu
+    ctx.fillStyle = 'rgba(230, 57, 70, 0.10)';
+    ctx.fillRect(0, 0, size, size * 0.25);
+    ctx.fillStyle = 'rgba(77, 171, 247, 0.10)';
+    ctx.fillRect(0, size * 0.75, size, size * 0.25);
+
+    // 5 metrelik ince taktiksel ızgara (60m / 12 = 5m)
+    const step = size / 12;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.lineWidth = 2;
+    for (let i = 1; i < 12; i++) {
+      const p = i * step;
+      ctx.beginPath();
+      ctx.moveTo(p, 0);
+      ctx.lineTo(p, size);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(0, p);
+      ctx.lineTo(size, p);
+      ctx.stroke();
+    }
+
+    // Takım üs sınır çizgileri (z = -15 ve z = +15)
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = 'rgba(255, 107, 107, 0.45)';
+    ctx.beginPath();
+    ctx.moveTo(0, size * 0.25);
+    ctx.lineTo(size, size * 0.25);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(77, 171, 247, 0.45)';
+    ctx.beginPath();
+    ctx.moveTo(0, size * 0.75);
+    ctx.lineTo(size, size * 0.75);
+    ctx.stroke();
+
+    // Orta saha çizgisi (z = 0)
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.26)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(0, size / 2);
+    ctx.lineTo(size, size / 2);
+    ctx.stroke();
+
+    // Orta alan çemberi (6m yarıçap + iç halka)
+    const center = size / 2;
+    const outerR = (6 / 60) * size;
+    const innerR = (2.2 / 60) * size;
+
+    ctx.strokeStyle = 'rgba(0, 255, 136, 0.35)';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(center, center, outerR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(center, center, innerR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 8;
+    return texture;
+  }
+
   initFloor() {
     const floorGeo = new THREE.PlaneGeometry(60, 60);
-    // MeshStandardMaterial ışığı yansıtır ve nesnelerin 3D görünmesini sağlar
+    const floorTexture = this.createFloorTexture();
     const floorMat = new THREE.MeshStandardMaterial({
-      color: 0x8C8C8C, // Koyu antrasit zemin
-      roughness: 0.8,
-      metalness: 0.2
+      map: floorTexture,
+      roughness: 0.82,
+      metalness: 0.15
     });
 
     const floor = new THREE.Mesh(floorGeo, floorMat);
@@ -179,8 +258,12 @@ export class ArenaMap {
       if (child.isMesh) {
         child.geometry.dispose();
         if (Array.isArray(child.material)) {
-          child.material.forEach(m => m.dispose());
+          child.material.forEach(m => {
+            m.map?.dispose();
+            m.dispose();
+          });
         } else {
+          child.material.map?.dispose();
           child.material.dispose();
         }
       }
