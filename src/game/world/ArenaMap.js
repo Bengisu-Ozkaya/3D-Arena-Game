@@ -18,11 +18,13 @@ export class ArenaMap {
 
     this.colliders = [] //çarpışma yaşanabilecek tüm duvar ve siperlerin kutularını tutar
     this.obstacles = [] // 2B mini harita (radar) için engel konum ve boyut listesi
+    this.jumpPads = []  // Haritadaki zıplama pedlerinin (Jump Pad) konum ve fırlatma verileri
 
     this.initLights();
     this.initFloor();
     this.initPerimeterWalls();
     this.initCovers();
+    this.initJumpPads();
 
     // Tüm harita grubunu ana Three.js sahnesine ekliyoruz
     this.scene.add(this.mapGroup);
@@ -215,8 +217,8 @@ export class ArenaMap {
       { size: [4, 2, 1], pos: [5, 1, 5], mat: redTeamMat },
 
       // Yüksek Siperler
-      { size: [18, 3, 1], pos: [0, 1.5, 15], mat: blueTeamMat },
-      { size: [18, 3, 1], pos: [0, 1.5, -15], mat: redTeamMat },
+      { size: [18, 4, 1], pos: [0, 2, 15], mat: blueTeamMat },
+      { size: [18, 4, 1], pos: [0, 2, -15], mat: redTeamMat },
 
       // Köşe Yüksek Sütunlar (Keskin nişancı/saklanma noktaları)
       { size: [2, 6, 2], pos: [-15, 3, -15], mat: redTeamMat },
@@ -247,6 +249,59 @@ export class ArenaMap {
       });
 
       this.mapGroup.add(mesh);
+    });
+  }
+
+  /**
+   * 5. ZIPLAMA PEDLERİ (JUMP PADS):
+   * Üstüne basıldığında oyuncuyu havaya fırlatarak yüksek siper ve köşe sütunlarına çıkmasını sağlar.
+   */
+  initJumpPads() {
+    const padPositions = [
+      [-12, -11],
+      [12, -11],
+      [-12, 11],
+      [12, 11],
+      [18, 19],
+      [-18, 19],
+      [18, -19],
+      [-18, -19],
+
+
+    ];
+
+    const baseMat = new THREE.MeshStandardMaterial({
+      color: 0x1e2230,
+      metalness: 0.7,
+      roughness: 0.35
+    });
+    const glowMat = new THREE.MeshStandardMaterial({
+      color: 0xc084fc,
+      emissive: 0x9333ea,
+      emissiveIntensity: 0.85,
+      roughness: 0.25
+    });
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.75,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+
+    padPositions.forEach(([x, z]) => {
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.3, 0.12, 16), baseMat);
+      base.position.set(x, 0.06, z);
+
+      const core = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.82, 0.14, 16), glowMat);
+      core.position.set(x, 0.08, z);
+
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.82, 24), ringMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(x, 0.22, z);
+
+      this.mapGroup.add(base, core, ring);
+      this.jumpPads.push({ x, z, radius: 1.25, boost: 23.5 });
     });
   }
 

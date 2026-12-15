@@ -108,8 +108,9 @@ export function HowToPlayModal({ onClose }) {
             <li><b>💥 Pompalı:</b> 6 şarjör / 24 yedek • 7 saçma (saçma başı Gövde 12 / Kafa 18).</li>
             <li><b>🎯 Keskin Nişancı:</b> 8 şarjör / 32 yedek • Tam dürbün, Gövde 50 / Kafa <b>100 (tek atış!)</b>.</li>
             <li><b>Kutular:</b> Haritadaki yeşil <b>+</b> kutular +30 Can, sarı/siyah kutular yedek cephane verir.</li>
-            <li><b>Doğma Koruması:</b> Öldükten sonra yeni silahını seçebilirsin; doğduktan sonra <b>3 saniye dokunulmaz</b> olursun.</li>
-            <li><b>Mini Harita:</b> Beyaz ok sensin, <b>Yeşil</b> takım arkadaşların, <b>Kırmızı</b> ateş eden veya yaklaşan rakiplerdir.</li>
+            <li><b>Zıplama Pedleri (Jump Pad):</b> Parlayan mor pedlere bastığında havaya fırlarsın; yüksek siper ve köşe sütunlarına çıkabilirsin.</li>
+            <li><b>Doğma Koruması &amp; Seri Öldürme:</b> Öldükten sonra yeni silahını seçebilirsin; doğduktan sonra <b>3 sn dokunulmaz</b> olursun. Ölmeden art arda öldürmelerde özel seri duyuruları çıkar.</li>
+            <li><b>Mini Harita:</b> Beyaz ok sensin, <b>Yeşil</b> takım arkadaşların, <b>Kırmızı</b> ateş eden veya yaklaşan rakipler, <b>Mor halka</b> zıplama pedleridir.</li>
           </ul>
         </div>
 

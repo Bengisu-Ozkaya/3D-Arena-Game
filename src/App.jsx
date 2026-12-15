@@ -353,6 +353,7 @@ function App() {
 
     // 6. Player hareket fonksiyonu bağlama
     const playerController = new PlayerController(player, camera, renderer.domElement, arenaMap.colliders)
+    playerController.jumpPads = arenaMap.jumpPads
     playerControllerRef.current = playerController
 
     // 7. Silah Sistemi oluşturma
@@ -702,6 +703,7 @@ function App() {
           forwardZ: minimapForward.z,
           myTeam: networkManager.myTeam,
           obstacles: arenaMap.obstacles,
+          jumpPads: arenaMap.jumpPads,
           remotePlayers: networkManager.remotePlayers,
           pickups: pickupManager.items
         })

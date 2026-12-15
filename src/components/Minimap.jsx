@@ -58,6 +58,19 @@ export function drawMinimap(canvas, state) {
   }
   ctx.globalAlpha = 1
 
+  // 3.5. Zıplama Pedleri (Jump Pads — mor parlayan halkalar)
+  const jumpPads = state.jumpPads || []
+  for (let i = 0; i < jumpPads.length; i++) {
+    const pad = jumpPads[i]
+    const jx = toMap(pad.x)
+    const jy = toMap(pad.z)
+    ctx.strokeStyle = '#c084fc'
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.arc(jx, jy, 4.5, 0, Math.PI * 2)
+    ctx.stroke()
+  }
+
   // 4. Toplanabilir Can (+) ve Cephane (■) kutuları
   const pickups = state.pickups || {}
   Object.values(pickups).forEach((entry) => {

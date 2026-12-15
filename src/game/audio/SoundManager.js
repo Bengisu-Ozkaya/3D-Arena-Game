@@ -322,6 +322,13 @@ export class SoundManager {
         this.playNoise(0.07, 360, 'lowpass', 0.36 * strength, 0, 1);
     }
 
+    /** 13. Jump Pad (Zıplama Pedi) Fırlatma Sesi */
+    playJumpPad() {
+        this.playTone(180, 740, 0.22, 'triangle', 0.38, 0);
+        this.playTone(360, 1180, 0.18, 'sine', 0.22, 0.03);
+        this.playNoise(0.16, 1100, 'bandpass', 0.26, 0, 1.4);
+    }
+
     dispose() {
         clearTimeout(this.reloadTimer);
         try {

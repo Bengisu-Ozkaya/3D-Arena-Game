@@ -11,6 +11,8 @@ export class PlayerController {
 
         this.enabled = false; // "Oyuna Başla" denene kadar tüm kontroller kapalı!
         this.soundManager = null;
+        this.jumpPads = [];
+        this.lastJumpPadTime = 0;
         this.stepDistance = 0; // Mesafe tabanlı adım sesi sayacı (duvara sürtünürken boş adım çalmaz)
 
         this.speed = 9.0;        // Karakterin yürüme hızı 
@@ -316,6 +318,25 @@ export class PlayerController {
             this.player.position.y = 0.9;
             this.velocityY = 0;
             this.isGrounded = true;
+        }
+
+        // 6.2. Zıplama Pedleri (Jump Pads) Kontrolü
+        if (this.jumpPads.length > 0 && this.player.position.y <= 1.25) {
+            const nowPad = performance.now();
+            if (nowPad - this.lastJumpPadTime > 350) {
+                for (const pad of this.jumpPads) {
+                    const dx = this.player.position.x - pad.x;
+                    const dz = this.player.position.z - pad.z;
+                    if (dx * dx + dz * dz <= pad.radius * pad.radius) {
+                        this.velocityY = pad.boost;
+                        this.isGrounded = false;
+                        this.mobileCrouch = false;
+                        this.lastJumpPadTime = nowPad;
+                        this.soundManager?.playJumpPad();
+                        break;
+                    }
+                }
+            }
         }
 
         // 6.5. Adım ve Yere İniş Sesleri (Mesafe tabanlı)
