@@ -66,6 +66,10 @@ export function GameHUD({
     ? Object.values(matchResult.players || {}).sort((a, b) => (b.kills ?? 0) - (a.kills ?? 0))
     : []
 
+  const mvpId = matchPlayers.length > 0 && (matchPlayers[0].kills ?? 0) > 0
+    ? matchPlayers[0].id
+    : null
+
   const activeWeaponCfg = WEAPON_CONFIGS[currentWeapon] || WEAPON_CONFIGS.rifle
   const isSniperScoped = isRunning && isAiming && activeWeaponCfg.useScope
 
@@ -667,6 +671,20 @@ export function GameHUD({
         />
       )}
 
+      {/* Düşük Can (<= 25 HP) Sürekli Kırmızı Nabız Uyarısı */}
+      {isRunning && playerStats.hp > 0 && playerStats.hp <= 25 && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            pointerEvents: 'none',
+            boxShadow: 'inset 0 0 80px rgba(220, 20, 20, 0.72)',
+            animation: 'lowHpPulse 1.1s ease-in-out infinite',
+            zIndex: 24
+          }}
+        />
+      )}
+
       {/* Seri Öldürme (Kill Streak) Duyuru Bandı */}
       {isRunning && streakBanner && (
         <div
@@ -968,6 +986,7 @@ export function GameHUD({
                     alignItems: 'center',
                     padding: '6px 10px',
                     marginBottom: '4px',
+                    border: p.id === mvpId ? '1px solid rgba(255, 212, 59, 0.6)' : '1px solid transparent',
                     borderRadius: '6px',
                     backgroundColor: p.id === roomInfo.myId ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.05)',
                     fontSize: '13px'
@@ -978,6 +997,22 @@ export function GameHUD({
                     {p.name}
                     {p.id === roomInfo.myId ? ' (Sen)' : ''}
                   </span>
+                  {p.id === mvpId && (
+                    <span
+                      style={{
+                        marginLeft: '6px',
+                        padding: '1px 6px',
+                        borderRadius: '999px',
+                        backgroundColor: 'rgba(255, 212, 59, 0.2)',
+                        border: '1px solid #ffd43b',
+                        color: '#ffd43b',
+                        fontSize: '11px',
+                        fontWeight: 'bold'
+                      }}
+                    >
+                      🏆 MVP
+                    </span>
+                  )}
                   <span style={{ fontFamily: 'monospace', opacity: 0.9 }}>
                     {p.kills ?? 0} Öldürme / {p.deaths ?? 0} Ölüm
                   </span>

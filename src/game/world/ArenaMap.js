@@ -266,8 +266,6 @@ export class ArenaMap {
       [-18, 19],
       [18, -19],
       [-18, -19],
-
-
     ];
 
     const baseMat = new THREE.MeshStandardMaterial({

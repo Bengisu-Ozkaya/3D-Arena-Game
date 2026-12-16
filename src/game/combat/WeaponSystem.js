@@ -136,6 +136,7 @@ export class WeaponSystem {
             roughness: 0.55
         });
 
+        // Namlu alevi: Ateş anında 45ms parlayıp söner
         let muzzleZ = -0.24;
 
         if (weaponId === 'shotgun') {
@@ -173,6 +174,17 @@ export class WeaponSystem {
         this.muzzle = new THREE.Object3D();
         this.muzzle.position.set(0, 0.015, muzzleZ);
         group.add(this.muzzle);
+
+        // Namlu alevi (Muzzle Flash): Ateş anında 45ms parlayıp söner
+        const flashGeo = new THREE.OctahedronGeometry(0.055, 0);
+        const flashMat = new THREE.MeshBasicMaterial({
+            color: 0xffd166,
+            transparent: true,
+            opacity: 0.92
+        });
+        this.muzzleFlash = new THREE.Mesh(flashGeo, flashMat);
+        this.muzzleFlash.visible = false;
+        this.muzzle.add(this.muzzleFlash);
 
         this.gun = group;
         this.camera.add(this.gun);
@@ -258,6 +270,17 @@ export class WeaponSystem {
 
         // Geri tepme (Recoil) efekti
         this.recoilZ = this.isAiming ? this.config.recoilAds : this.config.recoilHip;
+
+        if (this.muzzleFlash) {
+            const flashScale = this.currentWeaponId === 'rifle' ? 1.0 : 1.45;
+            this.muzzleFlash.visible = true;
+            this.muzzleFlash.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+            this.muzzleFlash.scale.setScalar(flashScale * (0.85 + Math.random() * 0.35));
+            clearTimeout(this.muzzleFlashTimer);
+            this.muzzleFlashTimer = setTimeout(() => {
+                if (this.muzzleFlash) this.muzzleFlash.visible = false;
+            }, 45);
+        }
 
         // Haritadaki duvar/hedefler + Odadaki diğer oyuncuların 3B gövdeleri ve kafaları:
         const remoteTargets = [];
