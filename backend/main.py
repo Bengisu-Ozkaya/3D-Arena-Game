@@ -26,9 +26,9 @@ WEAPON_STATS = {
 #Quick Chat
 ALLOWED_QUICK_CHATS = (
     "Güzel Atış! 🔥",
-    "Yardım! 🆘",
+    "Yardım Lazım! 🆘",
     "Ortaya Gel! 🎯",
-    "GG! 🤝",
+    "İyi Oyun! 🤝",
 )
 
 # Haritadaki simetrik toplanabilir Can (+30 HP) ve Cephane (+30 Mermi) kutuları
