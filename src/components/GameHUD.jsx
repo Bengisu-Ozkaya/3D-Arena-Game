@@ -35,6 +35,10 @@ export function GameHUD({
   fps,
   ping,
   killFeed = [],
+  chatFeed = [],
+  isChatOpen = false,
+  onToggleChat,
+  onSendQuickChat,
   crosshairBloom,
   isAiming = false,
   currentWeapon = 'rifle',
@@ -66,9 +70,9 @@ export function GameHUD({
     ? Object.values(matchResult.players || {}).sort((a, b) => (b.kills ?? 0) - (a.kills ?? 0))
     : []
 
-  const mvpId = matchPlayers.length > 0 && (matchPlayers[0].kills ?? 0) > 0
-    ? matchPlayers[0].id
-    : null
+  const redTop = matchPlayers.find((p) => p.team === 'red' && (p.kills ?? 0) > 0)
+  const blueTop = matchPlayers.find((p) => p.team === 'blue' && (p.kills ?? 0) > 0)
+  const mvpIds = new Set([redTop?.id, blueTop?.id].filter(Boolean))
 
   const activeWeaponCfg = WEAPON_CONFIGS[currentWeapon] || WEAPON_CONFIGS.rifle
   const isSniperScoped = isRunning && isAiming && activeWeaponCfg.useScope
@@ -133,6 +137,25 @@ export function GameHUD({
             <span style={{ color: fps >= 50 ? '#00ff88' : '#ffd43b' }}>{fps} FPS</span>
             <span style={{ opacity: 0.35 }}>|</span>
             <span style={{ color: pingColor }}>{ping !== null ? `${ping} ms` : '-- ms'}</span>
+
+            <button
+              onPointerDown={(e) => {
+                e.stopPropagation()
+                onToggleChat?.()
+              }}
+              title="Hızlı Mesaj [T]"
+              style={{
+                padding: '7px 10px',
+                backgroundColor: isChatOpen ? 'rgba(0, 230, 118, 0.28)' : 'rgba(0, 0, 0, 0.6)',
+                color: isChatOpen ? '#69f0ae' : '#fff',
+                border: isChatOpen ? '1px solid #00ff88' : '1px solid rgba(255, 255, 255, 0.3)',
+                borderRadius: '6px',
+                fontWeight: 'bold',
+                cursor: 'pointer'
+              }}
+            >
+              💬 {!isMobile && '[T]'}
+            </button>
           </div>
 
           {isMobile && canSwitchWeapon && (
@@ -159,6 +182,83 @@ export function GameHUD({
 
       {/* 2B Taktiksel Mini Harita / Radar */}
       {isRunning && <Minimap canvasRef={minimapCanvasRef} isMobile={isMobile} />}
+
+      {/* Hızlı Mesaj Seçici (T veya 💬) */}
+      {isRunning && isChatOpen && (
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          style={{
+            position: 'absolute',
+            top: isMobile ? '170px' : '222px',
+            left: isMobile ? '14px' : '20px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '4px',
+            padding: '8px',
+            borderRadius: '10px',
+            backgroundColor: 'rgba(14, 17, 26, 0.92)',
+            border: '1px solid rgba(0, 255, 136, 0.4)',
+            zIndex: 35
+          }}
+        >
+          {['Güzel Atış! 🔥', 'Yardım! 🆘', 'Ortaya Gel! 🎯', 'GG! 🤝'].map((msg, idx) => (
+            <button
+              key={msg}
+              onClick={() => onSendQuickChat?.(msg)}
+              style={{
+                padding: '5px 10px',
+                borderRadius: '6px',
+                border: '1px solid rgba(255,255,255,0.18)',
+                backgroundColor: 'rgba(255,255,255,0.08)',
+                color: '#fff',
+                fontSize: '12px',
+                fontWeight: 'bold',
+                textAlign: 'left',
+                cursor: 'pointer'
+              }}
+            >
+              [{idx + 1}] {msg}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Gelen Hızlı Mesaj Balonları (4sn sonra kaybolur) */}
+      {isRunning && chatFeed.length > 0 && (
+        <div
+          style={{
+            position: 'absolute',
+            top: isMobile ? '170px' : '222px',
+            left: isMobile ? '14px' : '20px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '5px',
+            pointerEvents: 'none',
+            zIndex: 25
+          }}
+        >
+          {chatFeed.map((item) => (
+            <div
+              key={item.id}
+              style={{
+                padding: '4px 10px',
+                borderRadius: '8px',
+                backgroundColor: 'rgba(10, 14, 22, 0.78)',
+                border: '1px solid rgba(255,255,255,0.2)',
+                fontSize: '12px',
+                fontFamily: 'sans-serif',
+                color: '#fff',
+                boxShadow: '0 2px 8px rgba(0,0,0,0.4)'
+              }}
+            >
+              <span style={{ fontWeight: 'bold', color: item.senderTeam === 'blue' ? '#74c0fc' : '#ff8787' }}>
+                {item.senderTeam === 'blue' ? '🔵' : '🔴'} {item.senderName}:
+              </span>{' '}
+              {item.text}
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Dinamik Crosshair (Ateş edince açılır; Keskin Nişancı dürbünü açıkken gizlenir) */}
       {isRunning && !isSniperScoped && (
@@ -986,7 +1086,7 @@ export function GameHUD({
                     alignItems: 'center',
                     padding: '6px 10px',
                     marginBottom: '4px',
-                    border: p.id === mvpId ? '1px solid rgba(255, 212, 59, 0.6)' : '1px solid transparent',
+                    border: mvpIds.has(p.id) ? '1px solid rgba(255, 212, 59, 0.6)' : '1px solid transparent',
                     borderRadius: '6px',
                     backgroundColor: p.id === roomInfo.myId ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.05)',
                     fontSize: '13px'
@@ -997,7 +1097,7 @@ export function GameHUD({
                     {p.name}
                     {p.id === roomInfo.myId ? ' (Sen)' : ''}
                   </span>
-                  {p.id === mvpId && (
+                  {mvpIds.has(p.id) && (
                     <span
                       style={{
                         marginLeft: '6px',

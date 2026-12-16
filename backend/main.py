@@ -23,6 +23,14 @@ WEAPON_STATS = {
     "sniper": (50, 100, 1),
 }
 
+#Quick Chat
+ALLOWED_QUICK_CHATS = (
+    "Güzel Atış! 🔥",
+    "Yardım! 🆘",
+    "Ortaya Gel! 🎯",
+    "GG! 🤝",
+)
+
 # Haritadaki simetrik toplanabilir Can (+30 HP) ve Cephane (+30 Mermi) kutuları
 PICKUP_SPAWNS = (
     {"id": "health_center", "kind": "health", "x": 0.0, "y": 0.55, "z": 0.0, "amount": 30, "respawn": 15},
@@ -431,6 +439,20 @@ async def websocket_endpoint(websocket: WebSocket):
                     "end": msg["end"],
                     "normal": msg.get("normal"),
                 }, exclude_id=player_id, room=room_id)
+                
+            elif msg_type == "quick_chat":
+             p = players[player_id]
+             room_id = p.get("room")
+             text = msg.get("text")
+             if not room_id or text not in ALLOWED_QUICK_CHATS:
+                 continue
+             await broadcast({
+                 "type": "chat_message",
+                 "senderId": player_id,
+                 "senderName": p["name"],
+                 "senderTeam": p["team"],
+                 "text": text,
+             }, room=room_id)
 
             elif msg_type == "select_weapon":
                 p = players[player_id]

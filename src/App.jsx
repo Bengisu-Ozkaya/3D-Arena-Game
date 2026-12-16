@@ -45,6 +45,9 @@ function App() {
   const [fps, setFps] = useState(60)
   const [ping, setPing] = useState(null)
   const [killFeed, setKillFeed] = useState([])
+  const [chatFeed, setChatFeed] = useState([])
+  const [isChatOpen, setIsChatOpen] = useState(false)
+  const isChatOpenRef = useRef(false)
   const [crosshairBloom, setCrosshairBloom] = useState(false)
   const [isAiming, setIsAiming] = useState(false)
   const [reloadSeq, setReloadSeq] = useState(0)
@@ -410,6 +413,12 @@ function App() {
             setKillFeed((prev) => prev.filter((item) => item.id !== stats.killEvent.id))
           }, 4000)
         }
+        if (stats.chatMessage) {
+          setChatFeed((prev) => [...prev, stats.chatMessage].slice(-4))
+          setTimeout(() => {
+            setChatFeed((prev) => prev.filter((item) => item.id !== stats.chatMessage.id))
+          }, 4000)
+        }
         if (stats.hp !== undefined) {
           playerHpRef.current = stats.hp
         }
@@ -564,6 +573,29 @@ function App() {
     // Silah Menüsü (B — sadece hazırlanma, ölüm veya 3sn dokunulmazlık sırasında), Reload (R) ve TAB
     const handleReloadKey = (e) => {
       if (!isRunningAnimRef.current) return
+
+      const quickChats = ['Güzel Atış! 🔥', 'Yardım! 🆘', 'Ortaya Gel! 🎯', 'GG! 🤝']
+      if (e.code === 'KeyT' && !isWeaponMenuOpenRef.current) {
+        e.preventDefault()
+        const next = !isChatOpenRef.current
+        isChatOpenRef.current = next
+        setIsChatOpen(next)
+        return
+      }
+      if (isChatOpenRef.current) {
+        const chatIdx = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code)
+        if (chatIdx !== -1) {
+          networkManager.sendQuickChat(quickChats[chatIdx])
+          isChatOpenRef.current = false
+          setIsChatOpen(false)
+          return
+        }
+        if (e.code === 'Escape') {
+          isChatOpenRef.current = false
+          setIsChatOpen(false)
+          return
+        }
+      }
 
       const canSwitchNow = isCountdownActiveRef.current || isDeadRef.current || isSpawnProtectedRef.current
 
@@ -870,6 +902,18 @@ function App() {
         fps={fps}
         ping={ping}
         killFeed={killFeed}
+        chatFeed={chatFeed}
+        isChatOpen={isChatOpen}
+        onToggleChat={() => {
+          const next = !isChatOpenRef.current
+          isChatOpenRef.current = next
+          setIsChatOpen(next)
+        }}
+        onSendQuickChat={(text) => {
+          networkManagerRef.current?.sendQuickChat(text)
+          isChatOpenRef.current = false
+          setIsChatOpen(false)
+        }}
         crosshairBloom={crosshairBloom}
         isAiming={isAiming}
         currentWeapon={currentWeapon}

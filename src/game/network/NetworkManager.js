@@ -448,8 +448,17 @@ export class NetworkManager {
                 }
             } else if (msg.type === 'pickup_respawned') {
                 this.pickupManager?.setPickupActive(msg.pickupId, true);
+            } else if (msg.type === 'chat_message') {
+                this.onStatsChange?.({
+                    chatMessage: {
+                        id: `${Date.now()}-${Math.random()}`,
+                        senderName: msg.senderName,
+                        senderTeam: msg.senderTeam,
+                        text: msg.text
+                    }
+                });
             }
-        };
+        }
     }
 
     // Yerel oyuncunun bakış yönüne göre saldırganın ekrandaki saat yönü açısını (0° = Ön, +90° = Sağ, 180° = Arka, -90° = Sol) hesaplar:
@@ -718,6 +727,11 @@ export class NetworkManager {
     sendCollectPickup(pickupId) {
         if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
         this.ws.send(JSON.stringify({ type: 'collect_pickup', pickupId }));
+    }
+
+    sendQuickChat(text) {
+        if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+        this.ws.send(JSON.stringify({ type: 'quick_chat', text }));
     }
 
     // Her 30ms'de bir kendi konumumuzu Python sunucusuna gönderir:
