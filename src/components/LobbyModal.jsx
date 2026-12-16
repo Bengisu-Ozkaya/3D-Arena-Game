@@ -121,6 +121,8 @@ export function LobbyModal({
   serverConnected = false,
   onApplyServerUrl,
   onOpenHowToPlay,
+  chatFeed = [],
+  onSendQuickChat,
   currentWeapon = 'rifle',
   onSelectWeapon,
   onCreateRoom,
@@ -133,6 +135,7 @@ export function LobbyModal({
 }) {
   const roomPlayersList = Object.values(roomInfo.players || {})
   const [showServerBox, setShowServerBox] = useState(false)
+  const [showLobbyChat, setShowLobbyChat] = useState(false)
   const [draftServerUrl, setDraftServerUrl] = useState(serverUrlInput)
   const redPlayers = roomPlayersList.filter((p) => p.team === 'red')
   const bluePlayers = roomPlayersList.filter((p) => p.team === 'blue')
@@ -530,6 +533,77 @@ export function LobbyModal({
                 )
               })}
             </div>
+          </div>
+
+          {/* Lobi Hızlı Mesaj (Quick Chat — Sohbet Et butonuyla açılıp kapanır) */}
+          <div style={{ marginBottom: '12px' }}>
+            {chatFeed.length > 0 && (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '4px',
+                  marginBottom: '6px',
+                  padding: '7px 10px',
+                  borderRadius: '8px',
+                  backgroundColor: 'rgba(0, 0, 0, 0.35)',
+                  border: '1px solid rgba(255, 255, 255, 0.14)'
+                }}
+              >
+                {chatFeed.slice(-3).map((item) => (
+                  <div key={item.id} style={{ fontSize: '12px', lineHeight: 1.35 }}>
+                    <span style={{ fontWeight: 'bold', color: item.senderTeam === 'blue' ? '#74c0fc' : '#ff8787' }}>
+                      {item.senderTeam === 'blue' ? '🔵' : '🔴'} {item.senderName}:
+                    </span>{' '}
+                    <span>{item.text}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <button
+              onClick={() => setShowLobbyChat((v) => !v)}
+              style={{
+                width: '100%',
+                padding: '7px 10px',
+                borderRadius: '8px',
+                border: showLobbyChat ? '1px solid #00ff88' : '1px solid rgba(255, 255, 255, 0.22)',
+                backgroundColor: showLobbyChat ? 'rgba(0, 230, 118, 0.16)' : 'rgba(255, 255, 255, 0.07)',
+                color: showLobbyChat ? '#69f0ae' : '#fff',
+                fontSize: '12px',
+                fontWeight: 'bold',
+                cursor: 'pointer'
+              }}
+            >
+              💬 {showLobbyChat ? 'Sohbeti Kapat' : 'Sohbet Et'}
+            </button>
+
+            {showLobbyChat && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px', marginTop: '6px' }}>
+                {['Haydi Başlayalım! 🚀', 'Hazırım! ✅', 'Bekleyin! ⏳', 'Takım Değişelim 🔄'].map((msg) => (
+                  <button
+                    key={msg}
+                    onClick={() => {
+                      onSendQuickChat?.(msg)
+                      setShowLobbyChat(false)
+                    }}
+                    style={{
+                      flex: '1 1 46%',
+                      padding: '6px 8px',
+                      borderRadius: '6px',
+                      border: '1px solid rgba(255,255,255,0.2)',
+                      backgroundColor: 'rgba(255,255,255,0.08)',
+                      color: '#fff',
+                      fontSize: '11px',
+                      fontWeight: 'bold',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {msg}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Alt Aksiyon Satırı: Odadan Ayrıl + Kurucuya Özel Başlat */}

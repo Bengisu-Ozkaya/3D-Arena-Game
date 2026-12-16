@@ -87,7 +87,7 @@ export function HowToPlayModal({ onClose }) {
           <ul style={listStyle}>
             <li><b>W A S D:</b> Hareket &nbsp;|&nbsp; <b>Space:</b> Zıpla &nbsp;|&nbsp; <b>C / Ctrl:</b> Çömel</li>
             <li><b>Sol Tık:</b> Ateş Et &nbsp;|&nbsp; <b>Sağ Tık:</b> Nişan Al / Dürbün</li>
-            <li><b>R:</b> Şarjör Değiştir &nbsp;|&nbsp; <b>B:</b> Silah Seç</li>
+            <li><b>R:</b> Şarjör Değiştir &nbsp;|&nbsp; <b>B:</b> Silah Seç &nbsp;|&nbsp; <b>T:</b> Hızlı Sohbet (<b>1–4</b> ile gönder)</li>
             <li><b>TAB (basılı tut):</b> Canlı Skor Tablosu &nbsp;|&nbsp; <b>ESC:</b> Menü&nbsp;|&nbsp; <b>F11:</b> Tam Ekran</li>
           </ul>
         </div>
@@ -97,7 +97,7 @@ export function HowToPlayModal({ onClose }) {
           <ul style={listStyle}>
             <li><b>Sol Joystick:</b> Hareket &nbsp;|&nbsp; <b>Sağ Ekran Sürükle:</b> Etrafa Bak</li>
             <li><b>🔫:</b> Ateş Et &nbsp;|&nbsp; <b>🎯:</b> Nişan Al (Aç/Kapat) &nbsp;|&nbsp; <b>▲ / ▼:</b> Zıpla / Çömel</li>
-            <li>Sağ üstteki <b>Cephane Kutusuna</b> dokunarak şarjör değiştirebilir, sol üstteki <b>Silah</b> butonuyla uygun anlarda silah seçebilirsin.</li>
+            <li>Sağ üstteki <b>Cephane Kutusuna</b> dokunarak şarjör değiştirebilir, sol üstteki <b>💬</b> butonuyla hızlı sohbet edebilir ve <b>Silah</b> butonuyla uygun anlarda silah seçebilirsin.</li>
           </ul>
         </div>
 

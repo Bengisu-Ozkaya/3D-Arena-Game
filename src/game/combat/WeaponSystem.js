@@ -36,9 +36,6 @@ export class WeaponSystem {
         this.gun = null;
         this.muzzle = null;
         this.buildGunModel(this.currentWeaponId);
-
-        this.bulletHoles = [];     // Duvardaki mermi deliklerini tutan liste
-        this.maxBulletHoles = 30;  // Ekranda aynı anda en fazla 30 delik kalsın
     }
 
     /** Tüm silahların mermilerini başlangıç değerine doldurur (maç başı ve respawn) */
@@ -440,14 +437,13 @@ export class WeaponSystem {
         hole.lookAt(hit.point.clone().add(normal));
 
         this.scene.add(hole);
-        this.bulletHoles.push(hole);
 
-        if (this.bulletHoles.length > this.maxBulletHoles) {
-            const oldestHole = this.bulletHoles.shift();
-            this.scene.remove(oldestHole);
-            oldestHole.geometry.dispose();
-            oldestHole.material.dispose();
-        }
+        // 2.5 saniye sonra mermi izini sahneden ve VRAM'den otomatik temizle:
+        setTimeout(() => {
+            this.scene.remove(hole);
+            holeGeo.dispose();
+            holeMat.dispose();
+        }, 2500);
     }
 
     createRemoteShot(start, end, normal, color = 0xee4b2b, weaponId = 'rifle') {
@@ -467,24 +463,17 @@ export class WeaponSystem {
             hole.lookAt(endVec.clone().add(normVec));
 
             this.scene.add(hole);
-            this.bulletHoles.push(hole);
-            if (this.bulletHoles.length > this.maxBulletHoles) {
-                const oldestHole = this.bulletHoles.shift();
-                this.scene.remove(oldestHole);
-                oldestHole.geometry.dispose();
-                oldestHole.material.dispose();
-            }
+            setTimeout(() => {
+                this.scene.remove(hole);
+                holeGeo.dispose();
+                holeMat.dispose();
+            }, 2500);
         }
     }
 
     dispose() {
         clearTimeout(this.reloadTimeout);
+        clearTimeout(this.muzzleFlashTimer);
         this.disposeGunModel();
-        this.bulletHoles.forEach((hole) => {
-            this.scene.remove(hole);
-            hole.geometry.dispose();
-            hole.material.dispose();
-        });
-        this.bulletHoles = [];
     }
 }

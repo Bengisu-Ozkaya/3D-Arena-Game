@@ -137,26 +137,26 @@ export function GameHUD({
             <span style={{ color: fps >= 50 ? '#00ff88' : '#ffd43b' }}>{fps} FPS</span>
             <span style={{ opacity: 0.35 }}>|</span>
             <span style={{ color: pingColor }}>{ping !== null ? `${ping} ms` : '-- ms'}</span>
-
-            <button
-              onPointerDown={(e) => {
-                e.stopPropagation()
-                onToggleChat?.()
-              }}
-              title="Hızlı Mesaj [T]"
-              style={{
-                padding: '7px 10px',
-                backgroundColor: isChatOpen ? 'rgba(0, 230, 118, 0.28)' : 'rgba(0, 0, 0, 0.6)',
-                color: isChatOpen ? '#69f0ae' : '#fff',
-                border: isChatOpen ? '1px solid #00ff88' : '1px solid rgba(255, 255, 255, 0.3)',
-                borderRadius: '6px',
-                fontWeight: 'bold',
-                cursor: 'pointer'
-              }}
-            >
-              💬 {!isMobile && '[T]'}
-            </button>
           </div>
+
+          {isRunning && <button
+            onPointerDown={(e) => {
+              e.stopPropagation()
+              onToggleChat?.()
+            }}
+            title="Hızlı Mesaj [T]"
+            style={{
+              padding: '7px 10px',
+              backgroundColor: isChatOpen ? 'rgba(0, 230, 118, 0.28)' : 'rgba(0, 0, 0, 0.6)',
+              color: isChatOpen ? '#69f0ae' : '#fff',
+              border: isChatOpen ? '1px solid #00ff88' : '1px solid rgba(255, 255, 255, 0.3)',
+              borderRadius: '6px',
+              fontWeight: 'bold',
+              cursor: 'pointer'
+            }}
+          >
+            💬 {!isMobile && '[T]'}
+          </button>}
 
           {isMobile && canSwitchWeapon && (
             <button
@@ -201,7 +201,7 @@ export function GameHUD({
             zIndex: 35
           }}
         >
-          {['Güzel Atış! 🔥', 'Yardım! 🆘', 'Ortaya Gel! 🎯', 'GG! 🤝'].map((msg, idx) => (
+          {['Güzel Atış! 🔥', 'Yardım Lazım! 🆘', 'Ortaya Gel! 🎯', 'İyi Oyun! 🤝'].map((msg, idx) => (
             <button
               key={msg}
               onClick={() => onSendQuickChat?.(msg)}

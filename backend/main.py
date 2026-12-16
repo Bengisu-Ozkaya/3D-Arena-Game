@@ -29,6 +29,10 @@ ALLOWED_QUICK_CHATS = (
     "Yardım Lazım! 🆘",
     "Ortaya Gel! 🎯",
     "İyi Oyun! 🤝",
+    "Haydi Başlayalım! 🚀",
+    "Hazırım! ✅",
+    "Bekleyin! ⏳",
+    "Takım Değişelim 🔄",
 )
 
 # Haritadaki simetrik toplanabilir Can (+30 HP) ve Cephane (+30 Mermi) kutuları

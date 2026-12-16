@@ -860,6 +860,8 @@ function App() {
             serverConnected={serverConnected}
             onApplyServerUrl={handleApplyServerUrl}
             onOpenHowToPlay={() => setShowHowToPlay(true)}
+            chatFeed={chatFeed}
+            onSendQuickChat={(text) => networkManagerRef.current?.sendQuickChat(text)}
             currentWeapon={currentWeapon}
             canSwitchWeapon={canSwitchWeapon}
             onSelectWeapon={handleSelectWeapon}
