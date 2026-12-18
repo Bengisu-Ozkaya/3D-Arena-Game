@@ -15,6 +15,8 @@ TEAM_SPAWNS = {
 
 ROOM_ID_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 ALLOWED_TARGET_SCORES = (5, 50, 100, 150, 200, 250)
+ALLOWED_MAPS = ("classic", "towers")
+ALLOWED_TEAM_COLORS = ("crimson", "orange", "purple", "blue", "green", "gold")
 
 # Sunucu yetkili silah hasar ve maksimum saçma tablosu: (gövde_hasarı, kafa_hasarı, max_pellet)
 WEAPON_STATS = {
@@ -42,6 +44,8 @@ PICKUP_SPAWNS = (
     {"id": "health_south", "kind": "health", "x": 0.0, "y": 0.55, "z": 11.0, "amount": 30, "respawn": 15},
     {"id": "ammo_west", "kind": "ammo", "x": -16.0, "y": 0.55, "z": 0.0, "amount": 30, "respawn": 12},
     {"id": "ammo_east", "kind": "ammo", "x": 16.0, "y": 0.55, "z": 0.0, "amount": 30, "respawn": 12},
+    {"id": "grenade_west", "kind": "grenade", "x": -10.0, "y": 0.55, "z": 0.0, "amount": 1, "respawn": 75},
+    {"id": "grenade_east", "kind": "grenade", "x": 10.0, "y": 0.55, "z": 0.0, "amount": 1, "respawn": 75},
 )
 
 
@@ -85,8 +89,11 @@ def get_room_payload(room_id: str) -> dict | None:
         "targetScore": room["targetScore"],
         "winner": room["winner"],
         "scores": room["scores"],
+        "teamColors": room.get("teamColors", {"red": "crimson", "blue": "blue"}),
         "players": room_players,
         "pickups": list(room.get("pickups", {}).values()),
+        "map": room.get("map", "classic"),
+        
     }
 
 
@@ -179,6 +186,7 @@ async def respawn_player(player_id: str, expected_room: str):
     team = p.get("team", "red")
     new_spawn = random.choice(TEAM_SPAWNS.get(team, TEAM_SPAWNS["red"]))
     p["hp"] = 100
+    p["grenades"] = 2
     p["invulnerableUntil"] = time.monotonic() + 3.0
     p["x"], p["y"], p["z"] = new_spawn
     p["rotY"] = 3.14159 if team == "red" else 0
@@ -189,7 +197,123 @@ async def respawn_player(player_id: str, expected_room: str):
         "team": team,
         "spawn": {"x": new_spawn[0], "y": new_spawn[1], "z": new_spawn[2]},
         "spawnProtection": 3,
+        "grenades": 2,
     }, room=expected_room)
+
+
+async def detonate_grenade(
+    room_id: str,
+    owner_id: str,
+    owner_team: str,
+    start: dict,
+    velocity: dict,
+    expected_round: int,
+):
+    """El bombasının 1.8sn'lik parabolik uçuşunu sunucuda simüle edip alan hasarı (AoE) uygular."""
+    x = float(start.get("x", 0.0))
+    y = float(start.get("y", 1.4))
+    z = float(start.get("z", 0.0))
+    vx = max(-25.0, min(25.0, float(velocity.get("x", 0.0))))
+    vy = max(-15.0, min(22.0, float(velocity.get("y", 6.0))))
+    vz = max(-25.0, min(25.0, float(velocity.get("z", 0.0))))
+
+    dt = 0.05
+    steps = int(1.8 / dt)
+    for _ in range(steps):
+        vy -= 24.0 * dt
+        x += vx * dt
+        y += vy * dt
+        z += vz * dt
+        if y < 0.22:
+            y = 0.22
+            vy = abs(vy) * 0.42
+            vx *= 0.65
+            vz *= 0.65
+        if abs(x) > 29.2:
+            x = 29.2 if x > 0 else -29.2
+            vx *= -0.5
+        if abs(z) > 29.2:
+            z = 29.2 if z > 0 else -29.2
+            vz *= -0.5
+
+    await asyncio.sleep(1.8)
+    room = rooms.get(room_id)
+    if not room or not room["started"] or room.get("roundId") != expected_round:
+        return
+
+    await broadcast({
+        "type": "grenade_exploded",
+        "x": round(x, 2),
+        "y": round(y, 2),
+        "z": round(z, 2),
+    }, room=room_id)
+
+    attacker = players.get(owner_id)
+    if not attacker or attacker.get("room") != room_id:
+        return
+
+    now_mono = time.monotonic()
+    for tid, target in list(players.items()):
+        if not room["started"]:
+            break
+        if target.get("room") != room_id:
+            continue
+        if target["hp"] <= 0 or now_mono < target.get("invulnerableUntil", 0.0):
+            continue
+
+        dist = ((target["x"] - x) ** 2 + (target["y"] - y) ** 2 + (target["z"] - z) ** 2) ** 0.5
+        if dist > 6.5:
+            continue
+
+        dmg = max(15, int(75 * (1.0 - dist / 7.5)))
+        target["hp"] -= dmg
+        is_friendly_or_self = (target["team"] == owner_team)
+
+        if target["hp"] <= 0:
+            target["hp"] = 0
+            target["deaths"] += 1
+            if not is_friendly_or_self:
+                attacker["kills"] += 1
+                room["scores"][owner_team] += 1
+            room_players = {pid: pl for pid, pl in players.items() if pl.get("room") == room_id}
+
+            if not is_friendly_or_self and room["scores"][owner_team] >= room["targetScore"]:
+                room["started"] = False
+                room["combatReady"] = False
+                room["winner"] = owner_team
+                await broadcast({
+                    "type": "match_ended",
+                    "winner": owner_team,
+                    "killerId": owner_id,
+                    "victimId": tid,
+                    "scores": room["scores"],
+                    "targetScore": room["targetScore"],
+                    "players": room_players,
+                    "isHead": False,
+                    "damage": dmg,
+                }, room=room_id)
+                break
+            else:
+                await broadcast({
+                    "type": "player_killed",
+                    "killerId": owner_id,
+                    "victimId": tid,
+                    "scores": room["scores"],
+                    "players": room_players,
+                    "isHead": False,
+                    "damage": dmg,
+                }, room=room_id)
+                asyncio.create_task(respawn_player(tid, room_id))
+        else:
+            await broadcast({
+                "type": "player_damaged",
+                "targetId": tid,
+                "attackerId": owner_id,
+                "attackerPos": {"x": x, "z": z},
+                "hp": target["hp"],
+                "isHead": False,
+                "damage": dmg,
+            }, room=room_id)
 
 
 @app.websocket("/ws")
@@ -210,6 +334,7 @@ async def websocket_endpoint(websocket: WebSocket):
         "rotY": 0,
         "crouch": False,
         "hp": 100,
+        "grenades": 2,
         "invulnerableUntil": 0.0,
         "kills": 0,
         "deaths": 0,
@@ -253,6 +378,8 @@ async def websocket_endpoint(websocket: WebSocket):
                 except (TypeError, ValueError):
                     raw_target = 50
                 target_score = raw_target if raw_target in ALLOWED_TARGET_SCORES else 50
+                raw_map = msg.get("map", "classic")
+                selected_map = raw_map if raw_map in ALLOWED_MAPS else "classic"
 
                 p = players[player_id]
                 room_id = generate_room_id()
@@ -267,7 +394,9 @@ async def websocket_endpoint(websocket: WebSocket):
                     "targetScore": target_score,
                     "winner": None,
                     "scores": {"red": 0, "blue": 0},
+                    "teamColors": {"red": "crimson", "blue": "blue"},
                     "pickups": create_room_pickups(),
+                    "map": selected_map,
                 }
 
                 spawn = random.choice(TEAM_SPAWNS["red"])
@@ -375,6 +504,41 @@ async def websocket_endpoint(websocket: WebSocket):
                 payload = get_room_payload(room_id)
                 if payload:
                     await broadcast({"type": "room_update", **payload}, room=room_id)
+                    
+            elif msg_type == "update_map":
+                p = players[player_id]
+                room_id = p.get("room")
+                room = rooms.get(room_id)
+                new_map = msg.get("map")
+                if not room or room["hostId"] != player_id or room["started"]:
+                    continue
+                if new_map not in ALLOWED_MAPS or room.get("map") == new_map:
+                 continue
+
+                room["map"] = new_map
+                payload = get_room_payload(room_id)
+                if payload:
+                    await broadcast({"type": "room_update", **payload}, room=room_id)
+
+            elif msg_type == "update_team_color":
+                p = players[player_id]
+                room_id = p.get("room")
+                room = rooms.get(room_id)
+                team_key = msg.get("team")
+                color_id = msg.get("color")
+                if not room or room["hostId"] != player_id or room["started"]:
+                    continue
+                if team_key not in ("red", "blue") or color_id not in ALLOWED_TEAM_COLORS:
+                    continue
+                colors = room.setdefault("teamColors", {"red": "crimson", "blue": "blue"})
+                other_team = "blue" if team_key == "red" else "red"
+                if colors.get(other_team) == color_id:
+                    continue
+
+                colors[team_key] = color_id
+                payload = get_room_payload(room_id)
+                if payload:
+                    await broadcast({"type": "room_update", **payload}, room=room_id)
 
             elif msg_type == "start_game":
                 p = players[player_id]
@@ -393,6 +557,7 @@ async def websocket_endpoint(websocket: WebSocket):
                 for pl in players.values():
                     if pl.get("room") == room_id:
                         pl["hp"] = 100
+                        pl["grenades"] = 2
                         pl["kills"] = 0
                         pl["deaths"] = 0
                         spawn = random.choice(TEAM_SPAWNS[pl["team"]])
@@ -458,6 +623,34 @@ async def websocket_endpoint(websocket: WebSocket):
                  "text": text,
              }, room=room_id)
 
+            elif msg_type == "throw_grenade":
+                p = players[player_id]
+                room_id = p.get("room")
+                room = rooms.get(room_id)
+                if not room or not room["started"] or not room.get("combatReady", False):
+                    continue
+                if p["hp"] <= 0 or p.get("grenades", 0) <= 0:
+                    continue
+
+                p["grenades"] -= 1
+                start = msg.get("start") or {"x": p["x"], "y": p["y"] + 0.5, "z": p["z"]}
+                velocity = msg.get("velocity") or {"x": 0, "y": 6, "z": 0}
+                gid = str(uuid.uuid4())[:8]
+
+                await broadcast({
+                    "type": "grenade_thrown",
+                    "id": gid,
+                    "ownerId": player_id,
+                    "team": p["team"],
+                    "start": start,
+                    "velocity": velocity,
+                    "remaining": p["grenades"],
+                }, room=room_id)
+
+                asyncio.create_task(
+                    detonate_grenade(room_id, player_id, p["team"], start, velocity, room["roundId"])
+                )
+
             elif msg_type == "select_weapon":
                 p = players[player_id]
                 weapon_id = msg.get("weapon")
@@ -500,6 +693,10 @@ async def websocket_endpoint(websocket: WebSocket):
                     if p["hp"] >= 100:
                         continue
                     p["hp"] = min(100, p["hp"] + pickup["amount"])
+                elif pickup["kind"] == "grenade":
+                    if p.get("grenades", 0) >= 2:
+                        continue
+                    p["grenades"] = min(2, p.get("grenades", 0) + pickup["amount"])
 
                 pickup["active"] = False
                 await broadcast({
@@ -509,6 +706,7 @@ async def websocket_endpoint(websocket: WebSocket):
                     "kind": pickup["kind"],
                     "amount": pickup["amount"],
                     "hp": p["hp"],
+                    "grenades": p.get("grenades", 0),
                 }, room=room_id)
 
                 asyncio.create_task(
@@ -565,6 +763,7 @@ async def websocket_endpoint(websocket: WebSocket):
                             "targetScore": room["targetScore"],
                             "players": room_players,
                             "isHead": is_head,
+                            "damage": damage,
                         }, room=room_id)
                     else:
                         await broadcast({
@@ -574,6 +773,7 @@ async def websocket_endpoint(websocket: WebSocket):
                             "scores": room["scores"],
                             "players": room_players,
                             "isHead": is_head,
+                            "damage": damage,
                         }, room=room_id)
 
                         # Diğer oyuncuları dondurmadan arka planda 3 saniyelik respawn başlat!
@@ -587,6 +787,7 @@ async def websocket_endpoint(websocket: WebSocket):
                         "attackerPos": {"x": attacker["x"], "z": attacker["z"]},
                         "hp": target["hp"],
                         "isHead": is_head,
+                        "damage": damage,
                     }, room=room_id)
 
     except WebSocketDisconnect:

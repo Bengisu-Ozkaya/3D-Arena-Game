@@ -97,6 +97,11 @@ export function drawMinimap(canvas, state) {
       ctx.moveTo(px, py - 4.5)
       ctx.lineTo(px, py + 4.5)
       ctx.stroke()
+    } else if (p.kind === 'grenade') {
+      ctx.fillStyle = '#ff7043'
+      ctx.beginPath()
+      ctx.arc(px, py, 4, 0, Math.PI * 2)
+      ctx.fill()
     } else {
       ctx.fillStyle = '#ffb300'
       ctx.fillRect(px - 3.5, py - 3.5, 7, 7)

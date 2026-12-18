@@ -4,6 +4,7 @@ import { ArenaMap } from "./game/world/ArenaMap"
 import { PickupManager } from "./game/world/PickupManager"
 import { PlayerController } from "./game/controls/PlayerController"
 import { WeaponSystem } from "./game/combat/WeaponSystem"
+import { GrenadeManager } from "./game/combat/GrenadeManager"
 import { NetworkManager } from "./game/network/NetworkManager"
 import { SoundManager } from "./game/audio/SoundManager"
 import { LobbyModal } from "./components/LobbyModal"
@@ -31,9 +32,10 @@ function App() {
   const [currentWeapon, setCurrentWeapon] = useState('rifle')
 
   // Hasar Alma, Respawn ve Geri Sayım
-  const [playerStats, setPlayerStats] = useState({ hp: 100, kills: 0, deaths: 0 })
+  const [playerStats, setPlayerStats] = useState({ hp: 100, kills: 0, deaths: 0, grenades: 2 })
   const [damageFlash, setDamageFlash] = useState(false)
   const [damageIndicators, setDamageIndicators] = useState([]) // [{ id, angle }]
+  const [damageNumbers, setDamageNumbers] = useState([]) // [{ id, amount, isHead, isKill, offsetX }]
   const [respawnTimer, setRespawnTimer] = useState(0) // 0 = hayatta, 3/2/1 = ölü geri sayım
   const [spawnProtection, setSpawnProtection] = useState(0) // Doğduktan sonraki 3sn dokunulmazlık
   const respawnTimersRef = useRef([])
@@ -74,8 +76,12 @@ function App() {
   const [showHowToPlay, setShowHowToPlay] = useState(false)
   const [pickupToast, setPickupToast] = useState(null) // { id, kind, text } | null
   const [matchCountdown, setMatchCountdown] = useState(null) // 3, 2, 1, 'BAŞLA!', null
+  const [matchSeconds, setMatchSeconds] = useState(0) // Aktif maç kronometresi (saniye)
   const isCountdownActiveRef = useRef(false)
+  const matchSecondsRef = useRef(0)
+  const matchTimerRef = useRef(null)
   const playerHpRef = useRef(100)
+  const playerGrenadesRef = useRef(2)
   const countdownTimersRef = useRef([])
   const bloomTimerRef = useRef(null)
   const hitmarkerTimerRef = useRef(null)
@@ -98,6 +104,7 @@ function App() {
   const [serverConnected, setServerConnected] = useState(false)
   const [matchResult, setMatchResult] = useState(null)
   const [roomInfo, setRoomInfo] = useState({
+    map: 'classic',
     myId: null,
     roomId: '',
     roomName: '',
@@ -108,6 +115,7 @@ function App() {
     scores: { red: 0, blue: 0 },
     players: {}
   })
+  const [mapInput, setMapInput] = useState('classic')
 
   const clearRespawnCountdown = () => {
     respawnTimersRef.current.forEach((id) => clearTimeout(id))
@@ -139,6 +147,21 @@ function App() {
       }
     }, seconds * 1000))
     spawnProtTimersRef.current = timers
+  }
+
+  const stopMatchTimer = () => {
+    clearInterval(matchTimerRef.current)
+    matchTimerRef.current = null
+  }
+
+  const startMatchTimer = () => {
+    stopMatchTimer()
+    matchSecondsRef.current = 0
+    setMatchSeconds(0)
+    matchTimerRef.current = setInterval(() => {
+      matchSecondsRef.current += 1
+      setMatchSeconds(matchSecondsRef.current)
+    }, 1000)
   }
 
   const clearMatchCountdown = () => {
@@ -182,6 +205,7 @@ function App() {
       if (isWeaponMenuOpenRef.current) {
         setWeaponMenu(false, true)
       }
+      startMatchTimer()
       setMatchCountdown('BAŞLA!')
       soundManagerRef.current?.playCountdown(true)
     }, seconds * 1000))
@@ -266,8 +290,9 @@ function App() {
       setLobbyError('Lütfen bir Oda Adı girin!')
       return
     }
+
     setLobbyError('')
-    networkManagerRef.current?.createRoom(cleanRoomName, cleanNickname, targetScoreInput)
+    networkManagerRef.current?.createRoom(cleanRoomName, cleanNickname, targetScoreInput, mapInput)
   }
 
   const handleJoinRoom = () => {
@@ -290,6 +315,9 @@ function App() {
     clearRespawnCountdown()
     clearSpawnProtection()
     clearMatchCountdown()
+    stopMatchTimer()
+    matchSecondsRef.current = 0
+    setMatchSeconds(0)
     setKillFeed([])
     setDamageIndicators([])
     setMatchResult(null)
@@ -407,6 +435,16 @@ function App() {
             stats.hitmarker === 'kill' ? 220 : 120
           )
         }
+        if (stats.damageNumber) {
+          const num = {
+            ...stats.damageNumber,
+            offsetX: Math.round((Math.random() - 0.5) * 28)
+          }
+          setDamageNumbers((prev) => [...prev.slice(-5), num])
+          setTimeout(() => {
+            setDamageNumbers((prev) => prev.filter((item) => item.id !== num.id))
+          }, 750)
+        }
         if (stats.killEvent) {
           setKillFeed((prev) => [stats.killEvent, ...prev].slice(0, 5))
           setTimeout(() => {
@@ -421,6 +459,9 @@ function App() {
         }
         if (stats.hp !== undefined) {
           playerHpRef.current = stats.hp
+        }
+        if (stats.grenades !== undefined) {
+          playerGrenadesRef.current = stats.grenades
         }
         if (stats.streakBanner) {
           setStreakBanner(stats.streakBanner)
@@ -439,6 +480,7 @@ function App() {
           hp: stats.hp ?? prev.hp,
           kills: stats.kills ?? prev.kills,
           deaths: stats.deaths ?? prev.deaths,
+          grenades: stats.grenades ?? prev.grenades,
         }))
         if (stats.damaged) {
           setDamageFlash(true)
@@ -478,6 +520,9 @@ function App() {
           return
         }
 
+        if (info.map) { arenaMap.setMap(info.map) }
+        if (info.teamColors) { arenaMap.setTeamColors(info.teamColors) }
+
         setRoomInfo((prev) => ({
           myId: info.myId ?? prev.myId,
           roomId: info.roomId ?? prev.roomId,
@@ -487,7 +532,9 @@ function App() {
           myTeam: info.myTeam ?? prev.myTeam,
           targetScore: info.targetScore ?? prev.targetScore,
           scores: info.scores ?? prev.scores,
+          teamColors: info.teamColors ?? prev.teamColors,
           players: info.players ?? prev.players,
+          map: info.map ?? prev.map,
         }))
 
         if (info.event === 'room_joined') {
@@ -498,6 +545,9 @@ function App() {
           setLobbyError('')
           clearRespawnCountdown()
           clearSpawnProtection()
+          stopMatchTimer()
+          matchSecondsRef.current = 0
+          setMatchSeconds(0)
           setKillFeed([])
           setMatchResult(null)
           setLobbyStep('lobby')
@@ -505,13 +555,15 @@ function App() {
         } else if (info.event === 'match_ended') {
           clearMatchCountdown()
           clearSpawnProtection()
+          stopMatchTimer()
           pauseMatch()
           clearRespawnCountdown()
           setMatchResult({
             winner: info.winner,
             scores: info.scores,
             targetScore: info.targetScore,
-            players: info.players
+            players: info.players,
+            durationSeconds: matchSecondsRef.current
           })
         }
       }
@@ -532,6 +584,9 @@ function App() {
       networkManager.sendCollectPickup(pickupId)
     })
     networkManager.pickupManager = pickupManager
+
+    const grenadeManager = new GrenadeManager(scene, camera, soundManager)
+    networkManager.grenadeManager = grenadeManager
 
     // İlk kullanıcı dokunuşunda (lobi tıklaması / tuş basımı) ses motorunu önceden uyandır (ilk atış gecikmesini önler)
     const handleAudioUnlock = () => {
@@ -623,6 +678,8 @@ function App() {
 
       if (!isCountdownActiveRef.current && e.code === 'KeyR') {
         weaponSystem.reload()
+      } else if (!isCountdownActiveRef.current && e.code === 'KeyG' && playerHpRef.current > 0) {
+        networkManager.throwGrenade()
       }
     }
     const handleTabDown = (e) => {
@@ -723,8 +780,10 @@ function App() {
         canCollect: isRunningAnimRef.current && !isCountdownActiveRef.current && playerHpRef.current > 0,
         hp: playerHpRef.current,
         reserveAmmo: weaponSystem.reserveAmmo,
-        maxReserveAmmo: weaponSystem.maxReserveAmmo
+        maxReserveAmmo: weaponSystem.maxReserveAmmo,
+        grenades: playerGrenadesRef.current
       })
+      grenadeManager.update(delta)
       networkManager.update(delta)
 
       if (isRunningAnimRef.current && minimapCanvasRef.current) {
@@ -752,6 +811,7 @@ function App() {
       clearRespawnCountdown()
       clearSpawnProtection()
       clearMatchCountdown()
+      stopMatchTimer()
       clearTimeout(bloomTimerRef.current)
       clearTimeout(hitmarkerTimerRef.current)
       clearTimeout(emptyAmmoTimerRef.current)
@@ -773,6 +833,7 @@ function App() {
       resizeObserver.disconnect()
       weaponSystem.dispose()
       pickupManager.dispose()
+      grenadeManager.dispose()
       arenaMap.dispose()
       renderer.dispose()
       playerController.dispose()
@@ -850,6 +911,10 @@ function App() {
             setRoomNameInput={setRoomNameInput}
             targetScoreInput={targetScoreInput}
             setTargetScoreInput={setTargetScoreInput}
+            mapInput={mapInput}
+            setMapInput={setMapInput}
+            onUpdateMap={(m) => networkManagerRef.current?.updateMap(m)}
+            onUpdateTeamColor={(team, color) => networkManagerRef.current?.updateTeamColor(team, color)}
             roomIdInput={roomIdInput}
             setRoomIdInput={setRoomIdInput}
             lobbyError={lobbyError}
@@ -896,6 +961,7 @@ function App() {
         roomInfo={roomInfo}
         damageFlash={damageFlash}
         damageIndicators={damageIndicators}
+        damageNumbers={damageNumbers}
         respawnTimer={respawnTimer}
         spawnProtection={spawnProtection}
         canSwitchWeapon={canSwitchWeapon}
@@ -929,6 +995,7 @@ function App() {
         pickupToast={pickupToast}
         reloadSeq={reloadSeq}
         matchCountdown={matchCountdown}
+        matchSeconds={matchSeconds}
         minimapCanvasRef={minimapCanvasRef}
         onPause={pauseMatch}
         onJump={() => { if (!isCountdownActiveRef.current) playerControllerRef.current?.jump() }}
@@ -936,6 +1003,7 @@ function App() {
         onStartFiring={() => { if (!isCountdownActiveRef.current) weaponSystemRef.current?.startFiring() }}
         onStopFiring={() => weaponSystemRef.current?.stopFiring()}
         onToggleAim={() => { if (!isCountdownActiveRef.current) weaponSystemRef.current?.toggleAiming() }}
+        onThrowGrenade={() => { if (!isCountdownActiveRef.current) networkManagerRef.current?.throwGrenade() }}
         onReload={() => { if (!isCountdownActiveRef.current) weaponSystemRef.current?.reload() }}
         onPlayAgain={() => {
           networkManagerRef.current?.startGame()

@@ -43,7 +43,8 @@ export class PickupManager {
 
     createItem(p, index) {
         const isHealth = p.kind === 'health';
-        const accentColor = isHealth ? 0x00e676 : 0xffb300;
+        const isGrenade = p.kind === 'grenade';
+        const accentColor = isHealth ? 0x00e676 : isGrenade ? 0xff5722 : 0xffb300;
 
         // 1. Zemin halkası (kutu toplanmış olsa bile yeniden doğacağı yeri belli eder)
         const padGeo = new THREE.RingGeometry(0.46, 0.64, 24);
@@ -90,6 +91,24 @@ export class PickupManager {
             crossParts.forEach(([w, h, d]) => {
                 crateGroup.add(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), crossMat));
             });
+        } else if (isGrenade) {
+            const boxMat = new THREE.MeshStandardMaterial({
+                color: 0x262b36,
+                roughness: 0.5,
+                metalness: 0.45
+            });
+            const bombMat = new THREE.MeshStandardMaterial({
+                color: 0xff5722,
+                emissive: 0xe64a19,
+                emissiveIntensity: 0.55,
+                roughness: 0.3
+            });
+
+            const base = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.34, 0.62), boxMat);
+            base.position.y = -0.1;
+            const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 12), bombMat);
+            sphere.position.y = 0.22;
+            crateGroup.add(base, sphere);
         } else {
             const boxMat = new THREE.MeshStandardMaterial({
                 color: 0x2f3542,
@@ -146,7 +165,7 @@ export class PickupManager {
     }
 
     /** Her karede kutuları döndürüp süzülmesini sağlar ve oyuncunun temasını kontrol eder */
-    update(delta, playerPos, { canCollect = false, hp = 100, reserveAmmo = 90, maxReserveAmmo = 150 } = {}) {
+    update(delta, playerPos, { canCollect = false, hp = 100, reserveAmmo = 90, maxReserveAmmo = 150, grenades = 2 } = {}) {
         this.elapsed += delta;
         const now = performance.now();
 
@@ -162,9 +181,10 @@ export class PickupManager {
             const dz = playerPos.z - entry.data.z;
             if ((dx * dx + dz * dz) > this.pickupRadiusSq) return;
 
-            // Canı veya cephanesi zaten tam doluysa kutuyu boşa harcama!
+            // Canı, cephanesi veya bombası zaten tam doluysa kutuyu boşa harcama!
             if (entry.data.kind === 'health' && hp >= 100) return;
             if (entry.data.kind === 'ammo' && reserveAmmo >= maxReserveAmmo) return;
+            if (entry.data.kind === 'grenade' && grenades >= 2) return;
 
             if (now - entry.lastAttempt < 350) return;
             entry.lastAttempt = now;

@@ -329,6 +329,21 @@ export class SoundManager {
         this.playNoise(0.16, 1100, 'bandpass', 0.26, 0, 1.4);
     }
 
+    /** 14. El Bombası Fırlatma Sesi */
+    playGrenadeThrow() {
+        this.playNoise(0.11, 900, 'bandpass', 0.3, 0, 1.2);
+        this.playTone(320, 160, 0.09, 'sine', 0.22, 0);
+    }
+
+    /** 15. El Bombası Patlama Sesi (Mesafeye göre sönümlenir) */
+    playExplosion(distance = 0) {
+        if (distance >= 55) return;
+        const vol = Math.max(0.12, 1 - distance / 55);
+        this.playTone(110, 26, 0.45, 'sawtooth', 0.75 * vol, 0);
+        this.playNoise(0.42, 420, 'lowpass', 0.85 * vol, 0, 0.9);
+        this.playNoise(0.16, 1400, 'bandpass', 0.45 * vol, 0.01, 1.4);
+    }
+
     dispose() {
         clearTimeout(this.reloadTimer);
         try {

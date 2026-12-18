@@ -1,5 +1,6 @@
 import { Minimap } from './Minimap'
 import { WEAPON_CONFIGS, WEAPON_LIST } from '../game/combat/WeaponConfigs'
+import { getTeamTheme } from '../game/constants/TeamThemes'
 
 const mobileButtonStyle = {
   position: 'absolute',
@@ -27,6 +28,7 @@ export function GameHUD({
   roomInfo,
   damageFlash,
   damageIndicators = [],
+  damageNumbers = [],
   respawnTimer,
   spawnProtection = 0,
   canSwitchWeapon = false,
@@ -52,6 +54,7 @@ export function GameHUD({
   pickupToast,
   reloadSeq,
   matchCountdown,
+  matchSeconds = 0,
   minimapCanvasRef,
   onPause,
   onJump,
@@ -59,12 +62,15 @@ export function GameHUD({
   onStartFiring,
   onStopFiring,
   onToggleAim,
+  onThrowGrenade,
   onReload,
   onPlayAgain,
   onReturnToLobby
 }) {
   const redScore = roomInfo.scores?.red ?? 0
   const blueScore = roomInfo.scores?.blue ?? 0
+  const redTheme = getTeamTheme('red', roomInfo.teamColors)
+  const blueTheme = getTeamTheme('blue', roomInfo.teamColors)
   const didWin = Boolean(matchResult && matchResult.winner === roomInfo.myTeam)
   const matchPlayers = matchResult
     ? Object.values(matchResult.players || {}).sort((a, b) => (b.kills ?? 0) - (a.kills ?? 0))
@@ -73,6 +79,12 @@ export function GameHUD({
   const redTop = matchPlayers.find((p) => p.team === 'red' && (p.kills ?? 0) > 0)
   const blueTop = matchPlayers.find((p) => p.team === 'blue' && (p.kills ?? 0) > 0)
   const mvpIds = new Set([redTop?.id, blueTop?.id].filter(Boolean))
+
+  const formatDuration = (sec = 0) => {
+    const m = Math.floor(sec / 60)
+    const s = sec % 60
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+  }
 
   const activeWeaponCfg = WEAPON_CONFIGS[currentWeapon] || WEAPON_CONFIGS.rifle
   const isSniperScoped = isRunning && isAiming && activeWeaponCfg.useScope
@@ -360,6 +372,28 @@ export function GameHUD({
         </div>
       ))}
 
+      {/* Uçan Hasar Sayıları (-25 / -50 / -100!) */}
+      {isRunning && damageNumbers.map((d) => (
+        <div
+          key={d.id}
+          style={{
+            position: 'absolute',
+            top: 'calc(50% - 26px)',
+            left: `calc(50% + ${d.offsetX}px)`,
+            fontFamily: 'monospace',
+            fontSize: d.isHead || d.isKill ? '18px' : '15px',
+            fontWeight: 'bold',
+            color: d.isKill ? '#ff4d4d' : d.isHead ? '#ffd43b' : '#ffffff',
+            textShadow: '0 2px 6px rgba(0,0,0,0.9)',
+            pointerEvents: 'none',
+            zIndex: 26,
+            animation: 'floatDamage 0.75s ease-out forwards'
+          }}
+        >
+          -{d.amount}{d.isHead ? '!' : ''}
+        </div>
+      ))}
+
       {/* Hitmarker (Vuruş: Beyaz 120ms | Öldürme: Kırmızı 220ms ×) */}
       {isRunning && hitmarker && (
         <div
@@ -619,6 +653,27 @@ export function GameHUD({
         </button>
       )}
 
+      {/* El Bombası Butonu (Mobil) */}
+      {isRunning && isMobile && (
+        <button
+          onPointerDown={(e) => {
+            e.stopPropagation()
+            onThrowGrenade?.()
+          }}
+          style={{
+            ...mobileButtonStyle,
+            bottom: '148px',
+            right: '98px',
+            width: '46px',
+            height: '46px',
+            fontSize: '15px',
+            opacity: (playerStats.grenades ?? 0) > 0 ? 1 : 0.4
+          }}
+        >
+          💣{playerStats.grenades ?? 0}
+        </button>
+      )}
+
       {/* Nişan Alma / ADS Butonu (Mobil) */}
       {isRunning && isMobile && (
         <button
@@ -684,6 +739,9 @@ export function GameHUD({
           }}
         >
           {ammoInfo.isReloading ? 'DOLDURULUYOR...' : `${activeWeaponCfg.icon} ${ammoInfo.ammo} / ${ammoInfo.max}`}
+          <span style={{ marginLeft: '10px', fontSize: '15px', color: (playerStats.grenades ?? 0) > 0 ? '#ffd43b' : '#777' }}>
+            💣 {playerStats.grenades ?? 0}{!isMobile ? ' [G]' : ''}
+          </span>
         </div>
       )}
 
@@ -832,8 +890,8 @@ export function GameHUD({
             zIndex: 20
           }}
         >
-          <div style={{ fontSize: '10px', opacity: 0.75, textAlign: 'center', marginBottom: '2px' }}>
-            🎯 Hedef: {roomInfo.targetScore}
+          <div style={{ fontSize: '10px', opacity: 0.8, textAlign: 'center', marginBottom: '2px' }}>
+            🎯 Hedef: {roomInfo.targetScore} • ⏱️ {formatDuration(matchSeconds)}
           </div>
           <div
             style={{
@@ -846,12 +904,12 @@ export function GameHUD({
               fontSize: '15px'
             }}
           >
-            <span>🔴</span>
+            <span>{redTheme.emoji}</span>
             <span style={{ opacity: 0.4 }}>|</span>
-            <span>🔵</span>
-            <span style={{ fontSize: '18px', color: '#ff8787', minWidth: '28px' }}>{redScore}</span>
+            <span>{blueTheme.emoji}</span>
+            <span style={{ fontSize: '18px', color: redTheme.text, minWidth: '28px' }}>{redScore}</span>
             <span style={{ opacity: 0.4 }}>|</span>
-            <span style={{ fontSize: '18px', color: '#74c0fc', minWidth: '28px' }}>{blueScore}</span>
+            <span style={{ fontSize: '18px', color: blueTheme.text, minWidth: '28px' }}>{blueScore}</span>
           </div>
         </div>
       )}
@@ -866,19 +924,19 @@ export function GameHUD({
             transform: 'translateX(-50%)',
             padding: '6px 14px',
             backgroundColor: 'rgba(10, 14, 22, 0.82)',
-            border: `1.5px solid ${pickupToast.kind === 'health' ? '#00e676' : '#ffb300'}`,
+            border: `1.5px solid ${pickupToast.kind === 'health' ? '#00e676' : pickupToast.kind === 'grenade' ? '#ff7043' : '#ffb300'}`,
             borderRadius: '999px',
-            color: pickupToast.kind === 'health' ? '#69f0ae' : '#ffd54f',
+            color: pickupToast.kind === 'health' ? '#69f0ae' : pickupToast.kind === 'grenade' ? '#ffab91' : '#ffd54f',
             fontFamily: 'monospace',
             fontSize: '14px',
             fontWeight: 'bold',
             letterSpacing: '0.5px',
-            boxShadow: `0 0 14px ${pickupToast.kind === 'health' ? 'rgba(0, 230, 118, 0.35)' : 'rgba(255, 179, 0, 0.35)'}`,
+            boxShadow: `0 0 14px ${pickupToast.kind === 'health' ? 'rgba(0, 230, 118, 0.35)' : pickupToast.kind === 'grenade' ? 'rgba(255, 112, 67, 0.45)' : 'rgba(255, 179, 0, 0.35)'}`,
             pointerEvents: 'none',
             zIndex: 24
           }}
         >
-          {pickupToast.kind === 'health' ? '💚' : '📦'} {pickupToast.text}
+          {pickupToast.kind === 'health' ? '💚' : pickupToast.kind === 'grenade' ? '💣' : '📦'} {pickupToast.text}
         </div>
       )}
 
@@ -1045,7 +1103,9 @@ export function GameHUD({
             </div>
 
             <div style={{ fontSize: '14px', textAlign: 'center', opacity: 0.85, marginBottom: '14px' }}>
-              {matchResult.winner === 'red' ? '🔴 KIRMIZI TAKIM KAZANDI!' : '🔵 MAVİ TAKIM KAZANDI!'} • 🎯 Hedef: {matchResult.targetScore}
+              {matchResult.winner === 'red'
+                ? `${redTheme.emoji} ${redTheme.label.toUpperCase()} TAKIM KAZANDI!`
+                : `${blueTheme.emoji} ${blueTheme.label.toUpperCase()} TAKIM KAZANDI!`} • 🎯 Hedef: {matchResult.targetScore} • ⏱️ {formatDuration(matchResult.durationSeconds ?? matchSeconds)}
             </div>
 
             {/* Final Takım Skoru */}
@@ -1064,13 +1124,13 @@ export function GameHUD({
               }}
             >
               <div>
-                <div style={{ fontSize: '12px', color: '#ff8787' }}>🔴 KIRMIZI</div>
-                <div style={{ fontSize: '26px', fontWeight: 'bold', color: '#ff8787' }}>{matchResult.scores?.red ?? 0}</div>
+                <div style={{ fontSize: '12px', color: redTheme.text }}>{redTheme.emoji} {redTheme.label.toUpperCase()}</div>
+                <div style={{ fontSize: '26px', fontWeight: 'bold', color: redTheme.text }}>{matchResult.scores?.red ?? 0}</div>
               </div>
               <div style={{ fontSize: '20px', opacity: 0.4 }}>|</div>
               <div>
-                <div style={{ fontSize: '12px', color: '#74c0fc' }}>🔵 MAVİ</div>
-                <div style={{ fontSize: '26px', fontWeight: 'bold', color: '#74c0fc' }}>{matchResult.scores?.blue ?? 0}</div>
+                <div style={{ fontSize: '12px', color: blueTheme.text }}>{blueTheme.emoji} {blueTheme.label.toUpperCase()}</div>
+                <div style={{ fontSize: '26px', fontWeight: 'bold', color: blueTheme.text }}>{matchResult.scores?.blue ?? 0}</div>
               </div>
             </div>
 

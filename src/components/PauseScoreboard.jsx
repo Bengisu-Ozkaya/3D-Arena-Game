@@ -1,4 +1,5 @@
 import { WEAPON_LIST } from '../game/combat/WeaponConfigs'
+import { getTeamTheme } from '../game/constants/TeamThemes'
 
 function TeamStatsTable({ title, players, myId, hostId, theme }) {
   const sortedPlayers = [...players].sort((a, b) => (b.kills ?? 0) - (a.kills ?? 0))
@@ -92,6 +93,8 @@ export function PauseScoreboard({
   const bluePlayers = roomPlayersList.filter((p) => p.team === 'blue')
   const redScore = roomInfo.scores?.red ?? 0
   const blueScore = roomInfo.scores?.blue ?? 0
+  const redTheme = getTeamTheme('red', roomInfo.teamColors)
+  const blueTheme = getTeamTheme('blue', roomInfo.teamColors)
 
   return (
     <div
@@ -179,39 +182,39 @@ export function PauseScoreboard({
         }}
       >
         <div>
-          <div style={{ fontSize: '11px', color: '#ff8787' }}>🔴 KIRMIZI</div>
-          <div style={{ fontSize: '26px', fontWeight: 'bold', color: '#ff8787' }}>{redScore}</div>
+          <div style={{ fontSize: '11px', color: redTheme.text }}>{redTheme.emoji} {redTheme.label.toUpperCase()}</div>
+          <div style={{ fontSize: '26px', fontWeight: 'bold', color: redTheme.text }}>{redScore}</div>
         </div>
         <div style={{ fontSize: '20px', opacity: 0.4 }}>|</div>
         <div>
-          <div style={{ fontSize: '11px', color: '#74c0fc' }}>🔵 MAVİ</div>
-          <div style={{ fontSize: '26px', fontWeight: 'bold', color: '#74c0fc' }}>{blueScore}</div>
+          <div style={{ fontSize: '11px', color: blueTheme.text }}>{blueTheme.emoji} {blueTheme.label.toUpperCase()}</div>
+          <div style={{ fontSize: '26px', fontWeight: 'bold', color: blueTheme.text }}>{blueScore}</div>
         </div>
       </div>
 
       {/* Takım İstatistik Tabloları (Maç sırasında takım değiştirilemez) */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '14px' }}>
         <TeamStatsTable
-          title="🔴 KIRMIZI TAKIM"
+          title={`${redTheme.emoji} ${redTheme.label.toUpperCase()} TAKIM`}
           players={redPlayers}
           myId={roomInfo.myId}
           hostId={roomInfo.hostId}
           theme={{
-            bg: 'rgba(230, 57, 70, 0.14)',
-            border: 'rgba(230, 57, 70, 0.45)',
-            titleColor: '#ff8787'
+            bg: `${redTheme.css}26`,
+            border: `${redTheme.css}73`,
+            titleColor: redTheme.text
           }}
         />
 
         <TeamStatsTable
-          title="🔵 MAVİ TAKIM"
+          title={`${blueTheme.emoji} ${blueTheme.label.toUpperCase()} TAKIM`}
           players={bluePlayers}
           myId={roomInfo.myId}
           hostId={roomInfo.hostId}
-          theme={{  
-            bg: 'rgba(36, 104, 172, 0.18)',
-            border: 'rgba(36, 104, 172, 0.5)',
-            titleColor: '#74c0fc'
+          theme={{
+            bg: `${blueTheme.css}2e`,
+            border: `${blueTheme.css}80`,
+            titleColor: blueTheme.text
           }}
         />
       </div>

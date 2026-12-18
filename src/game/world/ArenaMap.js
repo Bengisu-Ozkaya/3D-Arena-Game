@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getTeamTheme } from '../constants/TeamThemes';
 
 /**
  * ArenaMap
@@ -16,18 +17,53 @@ export class ArenaMap {
     // Bu sayede haritayı tek seferde açıp kapatabilir veya silebiliriz.
     this.mapGroup = new THREE.Group();
 
-    this.colliders = [] //çarpışma yaşanabilecek tüm duvar ve siperlerin kutularını tutar
-    this.obstacles = [] // 2B mini harita (radar) için engel konum ve boyut listesi
-    this.jumpPads = []  // Haritadaki zıplama pedlerinin (Jump Pad) konum ve fırlatma verileri
+    this.colliders = []
+    this.perimeterColliders = []
+    this.obstacles = []
+    this.jumpPads = []
+    this.currentMapId = null
+    this.teamColors = { red: 'crimson', blue: 'blue' }
+    this.redTeamMat = null
+    this.blueTeamMat = null
+
+    this.dynamicGroup = new THREE.Group()
+    this.mapGroup.add(this.dynamicGroup)
 
     this.initLights();
     this.initFloor();
     this.initPerimeterWalls();
-    this.initCovers();
-    this.initJumpPads();
+    this.setMap('classic');
 
     // Tüm harita grubunu ana Three.js sahnesine ekliyoruz
     this.scene.add(this.mapGroup);
+  }
+
+  setMap(mapId = 'classic') {
+    const targetMap = mapId === 'towers' ? 'towers' : 'classic';
+    if (this.currentMapId === targetMap) return;
+    this.currentMapId = targetMap;
+
+    // Eski siper ve jump pad'leri VRAM'den temizle
+    const disposedMats = new Set();
+    this.dynamicGroup.traverse((child) => {
+      if (child.isMesh) {
+        child.geometry?.dispose();
+        if (child.material && !disposedMats.has(child.material)) {
+          disposedMats.add(child.material);
+          child.material.dispose();
+        }
+      }
+    });
+    this.dynamicGroup.clear();
+
+    // Dizi referanslarını bozmadan sıfırla (PlayerController & Minimap aynı diziyi okur!)
+    this.colliders.length = 0;
+    this.colliders.push(...this.perimeterColliders);
+    this.obstacles.length = 0;
+    this.jumpPads.length = 0;
+
+    this.initCovers(targetMap);
+    this.initJumpPads(targetMap);
   }
 
   /**
@@ -180,7 +216,7 @@ export class ArenaMap {
 
       //PerimeterWall Collider
       const box = new THREE.Box3().setFromObject(wall);
-      this.colliders.push(box);
+      this.perimeterColliders.push(box);
 
       this.mapGroup.add(wall);
     });
@@ -190,26 +226,55 @@ export class ArenaMap {
    * 4. TAKTİKSEL SİPERLER VE ENGELLER (COVERS):
    * Klasik arena FPS'lerde oyuncuların arkasına saklanabileceği siper kutuları ve sütunlar.
    */
-  initCovers() {
-    const coverMat = new THREE.MeshStandardMaterial({
-      color: 0xeddc31, // Turkuaz taktiksel renk
-      roughness: 0.5
+  setTeamColors(teamColors) {
+    if (!teamColors) return;
+    this.teamColors = { ...teamColors };
+    const redHex = getTeamTheme('red', this.teamColors).hex;
+    const blueHex = getTeamTheme('blue', this.teamColors).hex;
+    if (this.redTeamMat) this.redTeamMat.color.setHex(redHex);
+    if (this.blueTeamMat) this.blueTeamMat.color.setHex(blueHex);
+    this.obstacles.forEach((o) => {
+      if (o.team === 'red') o.color = `#${redHex.toString(16).padStart(6, '0')}`;
+      if (o.team === 'blue') o.color = `#${blueHex.toString(16).padStart(6, '0')}`;
     });
+  }
+
+  initCovers(mapId) {
+    const redTheme = getTeamTheme('red', this.teamColors);
+    const blueTheme = getTeamTheme('blue', this.teamColors);
 
     const redTeamMat = new THREE.MeshStandardMaterial({
-      color: 0xf38181, // Kırmızı sütunlar
+      color: redTheme.hex,
       roughness: 0.6
     });
 
     const blueTeamMat = new THREE.MeshStandardMaterial({
-      color: 0x4087c9, // Kırmızı sütunlar
+      color: blueTheme.hex,
       roughness: 0.6
     });
 
-    
+    this.redTeamMat = redTeamMat;
+    this.blueTeamMat = blueTeamMat;
+
+
 
     // Çeşitli taktiksel engeller [genişlik, yükseklik, derinlik, x, y, z, materyal]
-    const obstacles = [
+    const obstacles = mapId === 'towers' ? [
+      // 4 Yüksek Merkez Kulesi (Yanlardakinden 2 birim daha yüksek: 6m — Jump Pad ile çıkılır)
+      { size: [3, 6, 3], pos: [-8, 3, -8], mat: redTeamMat },
+      { size: [3, 6, 3], pos: [8, 3, -8], mat: redTeamMat },
+      { size: [3, 6, 3], pos: [-8, 3, 8], mat: blueTeamMat },
+      { size: [3, 6, 3], pos: [8, 3, 8], mat: blueTeamMat },
+      // Orta Yakın Mesafe Siperleri
+      { size: [1.5, 2, 4], pos: [-5, 1, 0], mat: blueTeamMat },
+      { size: [1.5, 2, 4], pos: [5, 1, 0], mat: redTeamMat },
+      // Takım Üs Siperleri
+      { size: [14, 3, 1.5], pos: [0, 1.5, -17], mat: redTeamMat },
+      { size: [14, 3, 1.5], pos: [0, 1.5, 17], mat: blueTeamMat },
+      // Yüksek Yan Kanat Platformları (4m — Jump Pad ile üstüne çıkılır)
+      { size: [2.5, 4, 12], pos: [-22, 2, 0], mat: blueTeamMat },
+      { size: [2.5, 4, 12], pos: [22, 2, 0], mat: redTeamMat },
+    ] : [
       // Merkez Yapı (Orta alan çatışmaları için 4 adet siper)
       { size: [4, 2, 1], pos: [-5, 1, -5], mat: redTeamMat },
       { size: [4, 2, 1], pos: [5, 1, -5], mat: blueTeamMat },
@@ -245,10 +310,11 @@ export class ArenaMap {
         z: obs.pos[2],
         w: obs.size[0],
         d: obs.size[2],
+        team: obs.mat === redTeamMat ? 'red' : 'blue',
         color: `#${obs.mat.color.getHexString()}`
       });
 
-      this.mapGroup.add(mesh);
+      this.dynamicGroup.add(mesh);
     });
   }
 
@@ -256,9 +322,12 @@ export class ArenaMap {
    * 5. ZIPLAMA PEDLERİ (JUMP PADS):
    * Üstüne basıldığında oyuncuyu havaya fırlatarak yüksek siper ve köşe sütunlarına çıkmasını sağlar.
    */
-  initJumpPads() {
-    const padPositions = [
-      [-12, -11],
+  initJumpPads(mapId) {
+    const padPositions = mapId === 'towers' ? [
+      [-8, -13], [8, -13], [-8, 13], [8, 13],
+      [-19, 0], [19, 0]
+    ] :
+      [[-12, -11],
       [12, -11],
       [-12, 11],
       [12, 11],
@@ -266,7 +335,7 @@ export class ArenaMap {
       [-18, 19],
       [18, -19],
       [-18, -19],
-    ];
+      ];
 
     const baseMat = new THREE.MeshStandardMaterial({
       color: 0x1e2230,
@@ -298,7 +367,7 @@ export class ArenaMap {
       ring.rotation.x = -Math.PI / 2;
       ring.position.set(x, 0.22, z);
 
-      this.mapGroup.add(base, core, ring);
+      this.dynamicGroup.add(base, core, ring);
       this.jumpPads.push({ x, z, radius: 1.25, boost: 23.5 });
     });
   }

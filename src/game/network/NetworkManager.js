@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getTeamTheme } from '../constants/TeamThemes';
 
 export class NetworkManager {
     constructor(scene, player, camera, playerController, weaponSystem, onStatsChange, onLobbyChange) {
@@ -10,11 +11,13 @@ export class NetworkManager {
         if (this.weaponSystem) this.weaponSystem.networkManager = this;
         this.soundManager = null;
         this.pickupManager = null;
+        this.grenadeManager = null;
         this.onStatsChange = onStatsChange;
         this.onLobbyChange = onLobbyChange;
 
         this.myId = null;
         this.myTeam = 'red';
+        this.teamColors = { red: 'crimson', blue: 'blue' };
         this.killStreak = 0; // Ölmeden art arda öldürme serisi
         this.remotePlayers = {}; // Diğer oyuncuların 3B modelleri: { id: mesh }
         this.pendingMessage = null; // WebSocket henüz açılmadan lobi komutu verilirse bekletmek için
@@ -79,7 +82,7 @@ export class NetworkManager {
             this.ws.close();
             this.ws = null;
         }
-        this.onLobbyChange?.({ connected: false });
+        this.onLobbyChange?.({ connected: false, map: msg.map, });
         this.connect();
     }
 
@@ -126,10 +129,11 @@ export class NetworkManager {
                 this.onStatsChange?.({ ping });
             } else if (msg.type === 'init') {
                 this.myId = msg.id;
-                this.onLobbyChange?.({ myId: msg.id });
+                this.onLobbyChange?.({ myId: msg.id, map: msg.map, });
             } else if (msg.type === 'room_error') {
-                this.onLobbyChange?.({ error: msg.message, event: 'room_error' });
+                this.onLobbyChange?.({ error: msg.message, event: 'room_error', map: msg.map, });
             } else if (msg.type === 'room_joined') {
+                if (msg.teamColors) this.teamColors = msg.teamColors;
                 Object.keys(this.remotePlayers).forEach((id) => this.removeRemotePlayer(id));
                 this.applyLocalSpawn(msg.player);
                 this.syncRoomPlayers(msg.players);
@@ -140,6 +144,7 @@ export class NetworkManager {
 
                 this.onStatsChange?.({
                     hp: msg.player.hp,
+                    grenades: msg.player.grenades ?? 2,
                     kills: msg.player.kills,
                     deaths: msg.player.deaths,
                     isDead: false,
@@ -154,12 +159,20 @@ export class NetworkManager {
                     started: msg.started,
                     targetScore: msg.targetScore,
                     scores: msg.scores,
+                    teamColors: msg.teamColors,
                     players: msg.players,
                     myTeam: msg.player.team,
                     error: null,
-                    event: 'room_joined'
+                    event: 'room_joined',
+                    map: msg.map,
                 });
             } else if (msg.type === 'room_update') {
+                if (msg.teamColors) {
+                    this.teamColors = msg.teamColors;
+                    const myTheme = getTeamTheme(this.myTeam, this.teamColors);
+                    if (this.weaponSystem) this.weaponSystem.teamColor = myTheme.tracer;
+                    this.player.material.color.setHex(myTheme.hex);
+                }
                 this.syncRoomPlayers(msg.players);
                 if (msg.pickups) this.pickupManager?.syncPickups(msg.pickups);
                 this.onLobbyChange?.({
@@ -170,10 +183,12 @@ export class NetworkManager {
                     started: msg.started,
                     targetScore: msg.targetScore,
                     scores: msg.scores,
+                    teamColors: msg.teamColors,
                     players: msg.players,
                     myTeam: msg.players[this.myId]?.team,
                     error: null,
-                    event: 'room_update'
+                    event: 'room_update',
+                    map: msg.map,
                 });
             } else if (msg.type === 'team_switched') {
                 if (msg.player.id === this.myId) {
@@ -196,6 +211,8 @@ export class NetworkManager {
                 }
             } else if (msg.type === 'game_started') {
                 this.killStreak = 0;
+                if (msg.teamColors) this.teamColors = msg.teamColors;
+                this.grenadeManager?.clear();
                 this.syncRoomPlayers(msg.players);
                 if (msg.pickups) this.pickupManager?.syncPickups(msg.pickups);
 
@@ -226,6 +243,7 @@ export class NetworkManager {
 
                 this.onStatsChange?.({
                     hp: 100,
+                    grenades: 2,
                     kills: 0,
                     deaths: 0,
                     isDead: false,
@@ -244,7 +262,9 @@ export class NetworkManager {
                     players: msg.players,
                     myTeam: me?.team,
                     error: null,
-                    event: 'game_started'
+                    event: 'game_started',
+                    map: msg.map,
+
                 });
             } else if (msg.type === 'player_joined') {
                 if (msg.player.id !== this.myId) {
@@ -274,7 +294,15 @@ export class NetworkManager {
                         } else {
                             this.soundManager?.playHitmarker();
                         }
-                        this.onStatsChange?.({ hitmarker: msg.isHead ? 'headshot' : 'hit' });
+                        this.onStatsChange?.({
+                            hitmarker: msg.isHead ? 'headshot' : 'hit',
+                            damageNumber: msg.damage ? {
+                                id: `${Date.now()}-${Math.random()}`,
+                                amount: msg.damage,
+                                isHead: Boolean(msg.isHead),
+                                isKill: false
+                            } : undefined
+                        });
                     }
                     // Rakip vuruldu! 3B gövdesini ve kafasını 120ms beyaza parlat (Vuruş hissi):
                     const mesh = this.remotePlayers[msg.targetId];
@@ -345,6 +373,12 @@ export class NetworkManager {
                         killedBy,
                         streakBanner,
                         hitmarker: msg.killerId === this.myId ? 'kill' : undefined,
+                        damageNumber: (msg.killerId === this.myId && msg.damage) ? {
+                            id: `${Date.now()}-${Math.random()}`,
+                            amount: msg.damage,
+                            isHead: Boolean(msg.isHead),
+                            isKill: true
+                        } : undefined,
                         killEvent
                     });
                 }
@@ -352,7 +386,9 @@ export class NetworkManager {
                 if (msg.scores || msg.players) {
                     this.onLobbyChange?.({
                         scores: msg.scores,
-                        players: msg.players
+                        players: msg.players,
+                        map: msg.map,
+
                     });
                 }
             } else if (msg.type === 'match_ended') {
@@ -389,7 +425,9 @@ export class NetworkManager {
                     targetScore: msg.targetScore,
                     players: msg.players,
                     winner: msg.winner,
-                    event: 'match_ended'
+                    event: 'match_ended',
+                    map: msg.map,
+
                 });
             } else if (msg.type === 'player_respawned') {
                 if (msg.id === this.myId) {
@@ -405,6 +443,7 @@ export class NetworkManager {
                     }
                     this.onStatsChange?.({
                         hp: 100,
+                        grenades: msg.grenades ?? 2,
                         isDead: false,
                         spawnProtection: msg.spawnProtection ?? 3
                     });
@@ -444,6 +483,11 @@ export class NetworkManager {
                         this.onStatsChange?.({
                             pickupToast: { id: Date.now(), kind: 'ammo', text: `+${gained || msg.amount} MERMİ` }
                         });
+                    } else if (msg.kind === 'grenade') {
+                        this.onStatsChange?.({
+                            grenades: msg.grenades,
+                            pickupToast: { id: Date.now(), kind: 'grenade', text: `+${msg.amount} BOMBA` }
+                        });
                     }
                 }
             } else if (msg.type === 'pickup_respawned') {
@@ -457,6 +501,15 @@ export class NetworkManager {
                         text: msg.text
                     }
                 });
+            } else if (msg.type === 'grenade_thrown') {
+                const theme = getTeamTheme(msg.team, this.teamColors);
+                this.grenadeManager?.spawnGrenade(msg.id, msg.start, msg.velocity, theme.hex);
+                if (msg.ownerId === this.myId) {
+                    this.soundManager?.playGrenadeThrow();
+                    this.onStatsChange?.({ grenades: msg.remaining });
+                }
+            } else if (msg.type === 'grenade_exploded') {
+                this.grenadeManager?.spawnExplosion(msg.x, msg.y, msg.z);
             }
         }
     }
@@ -487,11 +540,11 @@ export class NetworkManager {
     applyLocalSpawn(p) {
         if (!p) return;
         this.myTeam = p.team || 'red';
-        const teamColor = p.team === 'blue' ? 0x2468ac : 0xe63946;
+        const theme = getTeamTheme(this.myTeam, this.teamColors);
         if (this.weaponSystem) {
-            this.weaponSystem.teamColor = p.team === 'blue' ? 0x4dabf7 : 0xee4b2b;
+            this.weaponSystem.teamColor = theme.tracer;
         }
-        this.player.material.color.setHex(teamColor);
+        this.player.material.color.setHex(theme.hex);
         this.player.position.set(p.x, p.y, p.z);
         this.camera.position.set(p.x, p.y + 0.7, p.z);
         this.camera.rotation.set(0, p.team === 'red' ? Math.PI : 0, 0);
@@ -513,7 +566,7 @@ export class NetworkManager {
             if (!existing) {
                 this.addRemotePlayer(p);
             } else {
-                const teamColor = p.team === 'blue' ? 0x2468ac : 0xe63946;
+                const teamColor = getTeamTheme(p.team, this.teamColors).hex;
                 existing.userData.teamColor = teamColor;
                 existing.material.color.setHex(teamColor);
                 existing.userData.headMesh?.material.color.setHex(teamColor);
@@ -530,7 +583,7 @@ export class NetworkManager {
         canvas.height = 64;
         const ctx = canvas.getContext('2d');
 
-        const borderColor = team === 'blue' ? '#4dabf7' : '#ff6b6b';
+        const borderColor = getTeamTheme(team, this.teamColors).text;
         ctx.fillStyle = 'rgba(12, 14, 22, 0.8)';
         ctx.strokeStyle = borderColor;
         ctx.lineWidth = 3;
@@ -563,7 +616,12 @@ export class NetworkManager {
 
     // Oyuncu ilk eklendiğinde veya takım değiştirdiğinde kafa üstü isim etiketini yeniler:
     refreshNameSprite(mesh, name, team) {
-        if (mesh.userData.playerName === name && mesh.userData.playerTeam === team) return;
+        const borderColor = getTeamTheme(team, this.teamColors).text;
+        if (
+            mesh.userData.playerName === name &&
+            mesh.userData.playerTeam === team &&
+            mesh.userData.playerBorderColor === borderColor
+        ) return;
 
         if (mesh.userData.nameSprite) {
             mesh.remove(mesh.userData.nameSprite);
@@ -576,6 +634,7 @@ export class NetworkManager {
         mesh.userData.nameSprite = sprite;
         mesh.userData.playerName = name;
         mesh.userData.playerTeam = team;
+        mesh.userData.playerBorderColor = borderColor;
     }
 
     // Odaya giren diğer oyuncuyu takım renginde 3B sahnede oluşturur:
@@ -586,7 +645,7 @@ export class NetworkManager {
         // BoxGeometry merkezden ölçeklendiği için çömelince ayaklar havada kalmasın diye Y merkezini aşağı çekiyoruz:
         const adjustedY = p.y - 0.9 * (1 - initialScaleY);
 
-        const teamColor = p.team === 'blue' ? 0x2468ac : 0xe63946;
+        const teamColor = getTeamTheme(p.team, this.teamColors).hex;
         const geo = new THREE.BoxGeometry(0.8, 1.35, 0.8);
         geo.translate(0, -0.225, 0);
         const mat = new THREE.MeshStandardMaterial({ color: teamColor });
@@ -674,8 +733,34 @@ export class NetworkManager {
         this.ws.send(JSON.stringify(payload));
     }
 
-    createRoom(roomName, nickname, targetScore = 50) {
-        this.sendSafe({ type: 'create_room', roomName, nickname, targetScore });
+    createRoom(roomName, nickname, targetScore = 50, map = 'classic') {
+        this.sendSafe({ type: 'create_room', roomName, nickname, targetScore, map });
+    }
+
+    updateMap(map) {
+        this.sendSafe({ type: 'update_map', map });
+    }
+
+    updateTeamColor(team, color) {
+        this.sendSafe({ type: 'update_team_color', team, color });
+    }
+
+    throwGrenade() {
+        if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+        const dir = new THREE.Vector3();
+        this.camera.getWorldDirection(dir);
+        const start = {
+            x: Number((this.camera.position.x + dir.x * 0.7).toFixed(3)),
+            y: Number((this.camera.position.y + dir.y * 0.4).toFixed(3)),
+            z: Number((this.camera.position.z + dir.z * 0.7).toFixed(3))
+        };
+        const speed = 15.5;
+        const velocity = {
+            x: Number((dir.x * speed).toFixed(3)),
+            y: Number((dir.y * speed + 4.8).toFixed(3)),
+            z: Number((dir.z * speed).toFixed(3))
+        };
+        this.ws.send(JSON.stringify({ type: 'throw_grenade', start, velocity }));
     }
 
     joinRoom(roomId, nickname) {

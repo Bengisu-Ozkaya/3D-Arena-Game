@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { WEAPON_LIST } from '../game/combat/WeaponConfigs'
+import { TEAM_COLOR_CHOICES, TEAM_COLOR_PALETTE, getTeamTheme } from '../game/constants/TeamThemes'
 
 const inputStyle = {
   width: '100%',
@@ -25,7 +26,7 @@ const backButtonStyle = {
   cursor: 'pointer'
 }
 
-function TeamColumn({ title, players, isActiveTeam, theme, myId, hostId, activeLabel, switchLabel, onSwitch }) {
+function TeamColumn({ title, players, isActiveTeam, theme, myId, hostId, activeLabel, switchLabel, onSwitch, colorPicker }) {
   return (
     <div
       style={{
@@ -40,6 +41,11 @@ function TeamColumn({ title, players, isActiveTeam, theme, myId, hostId, activeL
       }}
     >
       <div>
+        {colorPicker && (
+          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '5px', marginBottom: '8px', flexWrap: 'wrap' }}>
+            {colorPicker}
+          </div>
+        )}
         <div style={{ fontSize: '13px', fontWeight: 'bold', color: theme.titleColor, marginBottom: '8px', textAlign: 'center' }}>
           {title} ({players.length})
         </div>
@@ -93,6 +99,11 @@ function TeamColumn({ title, players, isActiveTeam, theme, myId, hostId, activeL
   )
 }
 
+const MAP_OPTIONS = [
+  { id: 'classic', label: '🏟️ Klasik Arena' },
+  { id: 'towers', label: '🗼 Kuleler' }
+]
+
 const TARGET_SCORE_OPTIONS = [
   { value: 5, label: '⚡ 5 (Test)' },
   { value: 50, label: '50' },
@@ -111,6 +122,10 @@ export function LobbyModal({
   setRoomNameInput,
   targetScoreInput,
   setTargetScoreInput,
+  mapInput = 'classic',
+  setMapInput,
+  onUpdateMap,
+  onUpdateTeamColor,
   roomIdInput,
   setRoomIdInput,
   lobbyError,
@@ -139,6 +154,8 @@ export function LobbyModal({
   const [draftServerUrl, setDraftServerUrl] = useState(serverUrlInput)
   const redPlayers = roomPlayersList.filter((p) => p.team === 'red')
   const bluePlayers = roomPlayersList.filter((p) => p.team === 'blue')
+  const redTheme = getTeamTheme('red', roomInfo.teamColors)
+  const blueTheme = getTeamTheme('blue', roomInfo.teamColors)
   const isHost = Boolean(roomInfo.myId && roomInfo.hostId === roomInfo.myId)
 
   const goMenu = () => {
@@ -320,6 +337,34 @@ export function LobbyModal({
             })}
           </div>
 
+          <label style={{ display: 'block', fontSize: '12px', opacity: 0.75, marginBottom: '6px' }}>
+            HARİTA SEÇİMİ
+          </label>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '12px' }}>
+            {MAP_OPTIONS.map((m) => {
+              const selected = mapInput === m.id
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setMapInput?.(m.id)}
+                  style={{
+                    padding: '9px 6px',
+                    borderRadius: '8px',
+                    border: selected ? '1.5px solid #00ff88' : '1px solid rgba(255,255,255,0.2)',
+                    backgroundColor: selected ? 'rgba(0, 230, 118, 0.2)' : 'rgba(255,255,255,0.06)',
+                    color: selected ? '#00ff88' : '#fff',
+                    fontSize: '13px',
+                    fontWeight: 'bold',
+                    cursor: 'pointer'
+                  }}
+                >
+                  {m.label}
+                </button>
+              )
+            })}
+          </div>
+
           {lobbyError && (
             <div style={{ color: '#ff6b6b', fontSize: '13px', marginBottom: '10px', textAlign: 'center' }}>
               {lobbyError}
@@ -435,72 +480,150 @@ export function LobbyModal({
             </button>
           </div>
 
-          {/* Sadece Oda Kurucusu (Admin) Lobiye Dönünce Hedef Skoru Değiştirebilir */}
+          {/* Sadece Oda Kurucusu (Admin) Lobiye Dönünce Hedef Skoru ve Haritayı Değiştirebilir */}
           {isHost && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap', marginBottom: '12px' }}>
-              <span style={{ fontSize: '11px', opacity: 0.75, marginRight: '2px' }}>🎯 Hedef Değiştir:</span>
-              {TARGET_SCORE_OPTIONS.map((opt) => {
-                const active = roomInfo.targetScore === opt.value
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => onUpdateTargetScore(opt.value)}
-                    style={{
-                      padding: '4px 8px',
-                      borderRadius: '6px',
-                      border: active ? '1.5px solid #ffd43b' : '1px solid rgba(255,255,255,0.2)',
-                      backgroundColor: active ? 'rgba(255, 212, 59, 0.22)' : 'rgba(255,255,255,0.06)',
-                      color: active ? '#ffd43b' : '#ddd',
-                      fontSize: '11px',
-                      fontWeight: 'bold',
-                      cursor: active ? 'default' : 'pointer'
-                    }}
-                  >
-                    {opt.value === 5 ? '⚡5' : opt.value}
-                  </button>
-                )
-              })}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginBottom: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '11px', opacity: 0.75, marginRight: '2px' }}>🎯 Hedef Değiştir:</span>
+                {TARGET_SCORE_OPTIONS.map((opt) => {
+                  const active = roomInfo.targetScore === opt.value
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => onUpdateTargetScore(opt.value)}
+                      style={{
+                        padding: '4px 8px',
+                        borderRadius: '6px',
+                        border: active ? '1.5px solid #ffd43b' : '1px solid rgba(255,255,255,0.2)',
+                        backgroundColor: active ? 'rgba(255, 212, 59, 0.22)' : 'rgba(255,255,255,0.06)',
+                        color: active ? '#ffd43b' : '#ddd',
+                        fontSize: '11px',
+                        fontWeight: 'bold',
+                        cursor: active ? 'default' : 'pointer'
+                      }}
+                    >
+                      {opt.value === 5 ? '⚡5' : opt.value}
+                    </button>
+                  )
+                })}
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '11px', opacity: 0.75, marginRight: '2px' }}>🗺️ Harita:</span>
+                {MAP_OPTIONS.map((m) => {
+                  const active = (roomInfo.map || 'classic') === m.id
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => onUpdateMap?.(m.id)}
+                      style={{
+                        padding: '4px 10px',
+                        borderRadius: '6px',
+                        border: active ? '1.5px solid #00ff88' : '1px solid rgba(255,255,255,0.2)',
+                        backgroundColor: active ? 'rgba(0, 230, 118, 0.2)' : 'rgba(255,255,255,0.06)',
+                        color: active ? '#69f0ae' : '#ddd',
+                        fontSize: '11px',
+                        fontWeight: 'bold',
+                        cursor: active ? 'default' : 'pointer'
+                      }}
+                    >
+                      {m.label}
+                    </button>
+                  )
+                })}
+              </div>
             </div>
           )}
 
           {/* İki Sütunlu Takım Listesi: Sol = Kırmızı, Sağ = Mavi */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '14px' }}>
             <TeamColumn
-              title="🔴 KIRMIZI TAKIM"
+              title={`${redTheme.emoji} ${redTheme.label.toUpperCase()} TAKIM`}
               players={redPlayers}
               isActiveTeam={roomInfo.myTeam === 'red'}
               myId={roomInfo.myId}
               hostId={roomInfo.hostId}
-              activeLabel="✓ Kırmızıdasın"
-              switchLabel="Kırmızıya Geç"
+              activeLabel={`✓ ${redTheme.label} Takımındasın`}
+              switchLabel={`${redTheme.label} Takıma Geç`}
               onSwitch={() => onSwitchTeam('red')}
+              colorPicker={isHost && TEAM_COLOR_CHOICES.red.map((cid) => {
+                const c = TEAM_COLOR_PALETTE[cid]
+                const selected = redTheme.id === cid
+                const takenByOther = blueTheme.id === cid
+                return (
+                  <button
+                    key={cid}
+                    type="button"
+                    disabled={takenByOther}
+                    title={takenByOther ? `${c.label} (Diğer takımda)` : c.label}
+                    onClick={() => onUpdateTeamColor?.('red', cid)}
+                    style={{
+                      width: '18px',
+                      height: '18px',
+                      borderRadius: '50%',
+                      border: selected ? '2px solid #fff' : '1px solid rgba(255,255,255,0.3)',
+                      backgroundColor: c.css,
+                      opacity: takenByOther ? 0.22 : 1,
+                      cursor: takenByOther ? 'not-allowed' : 'pointer',
+                      padding: 0,
+                      transform: selected ? 'scale(1.15)' : 'scale(1)'
+                    }}
+                  />
+                )
+              })}
               theme={{
-                bg: 'rgba(230, 57, 70, 0.14)',
-                activeBorder: '#ff6b6b',
-                idleBorder: 'rgba(230, 57, 70, 0.45)',
-                titleColor: '#ff8787',
-                btnColor: '#e63946',
-                disabledBtn: 'rgba(230, 57, 70, 0.4)'
+                bg: `${redTheme.css}26`,
+                activeBorder: redTheme.text,
+                idleBorder: `${redTheme.css}73`,
+                titleColor: redTheme.text,
+                btnColor: redTheme.css,
+                disabledBtn: `${redTheme.css}66`
               }}
             />
 
             <TeamColumn
-              title="🔵 MAVİ TAKIM"
+              title={`${blueTheme.emoji} ${blueTheme.label.toUpperCase()} TAKIM`}
               players={bluePlayers}
               isActiveTeam={roomInfo.myTeam === 'blue'}
               myId={roomInfo.myId}
               hostId={roomInfo.hostId}
-              activeLabel="✓ Mavidesin"
-              switchLabel="Maviye Geç"
+              activeLabel={`✓ ${blueTheme.label} Takımındasın`}
+              switchLabel={`${blueTheme.label} Takıma Geç`}
               onSwitch={() => onSwitchTeam('blue')}
+              colorPicker={isHost && TEAM_COLOR_CHOICES.blue.map((cid) => {
+                const c = TEAM_COLOR_PALETTE[cid]
+                const selected = blueTheme.id === cid
+                const takenByOther = redTheme.id === cid
+                return (
+                  <button
+                    key={cid}
+                    type="button"
+                    disabled={takenByOther}
+                    title={takenByOther ? `${c.label} (Diğer takımda)` : c.label}
+                    onClick={() => onUpdateTeamColor?.('blue', cid)}
+                    style={{
+                      width: '18px',
+                      height: '18px',
+                      borderRadius: '50%',
+                      border: selected ? '2px solid #fff' : '1px solid rgba(255,255,255,0.3)',
+                      backgroundColor: c.css,
+                      opacity: takenByOther ? 0.22 : 1,
+                      cursor: takenByOther ? 'not-allowed' : 'pointer',
+                      padding: 0,
+                      transform: selected ? 'scale(1.15)' : 'scale(1)'
+                    }}
+                  />
+                )
+              })}
               theme={{
-                bg: 'rgba(36, 104, 172, 0.18)',
-                activeBorder: '#74c0fc',
-                idleBorder: 'rgba(36, 104, 172, 0.5)',
-                titleColor: '#74c0fc',
-                btnColor: '#2468ac',
-                disabledBtn: 'rgba(36, 104, 172, 0.4)'
+                bg: `${blueTheme.css}2e`,
+                activeBorder: blueTheme.text,
+                idleBorder: `${blueTheme.css}80`,
+                titleColor: blueTheme.text,
+                btnColor: blueTheme.css,
+                disabledBtn: `${blueTheme.css}66`
               }}
             />
           </div>

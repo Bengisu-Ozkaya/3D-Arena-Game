@@ -288,7 +288,11 @@ export class WeaponSystem {
                 if (m.userData.headMesh) remoteTargets.push(m.userData.headMesh);
             });
         }
-        const shootables = [...this.arenaMap.mapGroup.children, ...remoteTargets];
+        const shootables = [
+            ...this.arenaMap.mapGroup.children,
+            ...(this.arenaMap.dynamicGroup?.children || []),
+            ...remoteTargets
+        ];
 
         const startPoint = new THREE.Vector3();
         this.muzzle.getWorldPosition(startPoint);

@@ -87,7 +87,7 @@ export function HowToPlayModal({ onClose }) {
           <ul style={listStyle}>
             <li><b>W A S D:</b> Hareket &nbsp;|&nbsp; <b>Space:</b> Zıpla &nbsp;|&nbsp; <b>C / Ctrl:</b> Çömel</li>
             <li><b>Sol Tık:</b> Ateş Et &nbsp;|&nbsp; <b>Sağ Tık:</b> Nişan Al / Dürbün</li>
-            <li><b>R:</b> Şarjör Değiştir &nbsp;|&nbsp; <b>B:</b> Silah Seç &nbsp;|&nbsp; <b>T:</b> Hızlı Sohbet (<b>1–4</b> ile gönder)</li>
+            <li><b>R:</b> Şarjör Değiştir &nbsp;|&nbsp; <b>G:</b> El Bombası Fırlat &nbsp;|&nbsp; <b>B:</b> Silah Seç &nbsp;|&nbsp; <b>T:</b> Hızlı Sohbet (<b>1–4</b>)</li>
             <li><b>TAB (basılı tut):</b> Canlı Skor Tablosu &nbsp;|&nbsp; <b>ESC:</b> Menü&nbsp;|&nbsp; <b>F11:</b> Tam Ekran</li>
           </ul>
         </div>
@@ -96,7 +96,7 @@ export function HowToPlayModal({ onClose }) {
           <div style={titleStyle}>📱 3. Mobil Kontroller</div>
           <ul style={listStyle}>
             <li><b>Sol Joystick:</b> Hareket &nbsp;|&nbsp; <b>Sağ Ekran Sürükle:</b> Etrafa Bak</li>
-            <li><b>🔫:</b> Ateş Et &nbsp;|&nbsp; <b>🎯:</b> Nişan Al (Aç/Kapat) &nbsp;|&nbsp; <b>▲ / ▼:</b> Zıpla / Çömel</li>
+            <li><b>🔫:</b> Ateş Et &nbsp;|&nbsp; <b>🎯:</b> Nişan Al &nbsp;|&nbsp; <b>💣:</b> El Bombası &nbsp;|&nbsp; <b>▲ / ▼:</b> Zıpla / Çömel</li>
             <li>Sağ üstteki <b>Cephane Kutusuna</b> dokunarak şarjör değiştirebilir, sol üstteki <b>💬</b> butonuyla hızlı sohbet edebilir ve <b>Silah</b> butonuyla uygun anlarda silah seçebilirsin.</li>
           </ul>
         </div>
@@ -107,7 +107,9 @@ export function HowToPlayModal({ onClose }) {
             <li><b>🔫 Taramalı:</b> 30 şarjör / 90 yedek • Gövde 25 / Kafa 50 hasar.</li>
             <li><b>💥 Pompalı:</b> 6 şarjör / 24 yedek • 7 saçma (saçma başı Gövde 12 / Kafa 18).</li>
             <li><b>🎯 Keskin Nişancı:</b> 8 şarjör / 32 yedek • Tam dürbün, Gövde 50 / Kafa <b>100 (tek atış!)</b>.</li>
-            <li><b>Kutular:</b> Haritadaki yeşil <b>+</b> kutular +30 Can, sarı/siyah kutular yedek cephane verir.</li>
+            <li><b>💣 El Bombası:</b> 2 bomba ile başlarsın; <b>1.8 sn</b> sonra patlar ve yakınındaki <b>herkese</b> (kendin ve takım arkadaşların dahil) hasar verir!</li>
+            <li><b>Kutular:</b> Yeşil <b>+</b> kutular +30 Can, sarı/siyah kutular cephane, turuncu küreli kutular <b>+1 Bomba</b> (75 sn yenilenme) verir.</li>
+            <li><b>Harita &amp; Renkler:</b> Kurucu lobide <b>Klasik Arena / Kuleler</b> haritasını ve 6 farklı takım rengini seçebilir.</li>
             <li><b>Zıplama Pedleri (Jump Pad):</b> Parlayan mor pedlere bastığında havaya fırlarsın; yüksek siper ve köşe sütunlarına çıkabilirsin.</li>
             <li><b>Doğma Koruması &amp; Seri Öldürme:</b> Öldükten sonra yeni silahını seçebilirsin; doğduktan sonra <b>3 sn dokunulmaz</b> olursun. Ölmeden art arda öldürmelerde özel seri duyuruları çıkar.</li>
             <li><b>Mini Harita:</b> Beyaz ok sensin, <b>Yeşil</b> takım arkadaşların, <b>Kırmızı</b> ateş eden veya yaklaşan rakipler, <b>Mor halka</b> zıplama pedleridir.</li>

@@ -59,6 +59,17 @@ body,
   }
 }
 
+@keyframes floatDamage {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -34px) scale(0.92);
+  }
+}
+
 /* Mobilde yatay ekranda menü/lobi/silah panellerinin parmakla rahatça kaydırılmasını sağlar */
 .scrollable-modal,
 .scrollable-modal * {
