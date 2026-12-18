@@ -673,14 +673,17 @@ export function LobbyModal({
                   border: '1px solid rgba(255, 255, 255, 0.14)'
                 }}
               >
-                {chatFeed.slice(-3).map((item) => (
-                  <div key={item.id} style={{ fontSize: '12px', lineHeight: 1.35 }}>
-                    <span style={{ fontWeight: 'bold', color: item.senderTeam === 'blue' ? '#74c0fc' : '#ff8787' }}>
-                      {item.senderTeam === 'blue' ? '🔵' : '🔴'} {item.senderName}:
-                    </span>{' '}
-                    <span>{item.text}</span>
-                  </div>
-                ))}
+                {chatFeed.slice(-3).map((item) => {
+                  const senderTheme = item.senderTeam === 'blue' ? blueTheme : redTheme
+                  return (
+                    <div key={item.id} style={{ fontSize: '12px', lineHeight: 1.35 }}>
+                      <span style={{ fontWeight: 'bold', color: senderTheme.text }}>
+                        {senderTheme.emoji} {item.senderName}:
+                      </span>{' '}
+                      <span>{item.text}</span>
+                    </div>
+                  )
+                })}
               </div>
             )}
 

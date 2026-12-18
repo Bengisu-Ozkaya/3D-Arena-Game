@@ -48,17 +48,17 @@ export class NetworkManager {
     }
 
     getWsUrl() {
+        const envUrl = import.meta.env?.VITE_WS_URL;
+        if (envUrl && envUrl.trim()) {
+            return this.normalizeServerUrl(envUrl);
+        }
+
         try {
             const saved = localStorage.getItem('arena_server_url');
             if (saved && saved.trim()) {
                 return this.normalizeServerUrl(saved);
             }
         } catch { }
-
-        const envUrl = import.meta.env?.VITE_WS_URL;
-        if (envUrl && envUrl.trim()) {
-            return this.normalizeServerUrl(envUrl);
-        }
 
         const host = window.location.hostname || 'localhost';
         const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -82,7 +82,7 @@ export class NetworkManager {
             this.ws.close();
             this.ws = null;
         }
-        this.onLobbyChange?.({ connected: false, map: msg.map, });
+        this.onLobbyChange?.({ connected: false });
         this.connect();
     }
 

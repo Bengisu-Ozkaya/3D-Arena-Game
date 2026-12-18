@@ -249,26 +249,29 @@ export function GameHUD({
             zIndex: 25
           }}
         >
-          {chatFeed.map((item) => (
-            <div
-              key={item.id}
-              style={{
-                padding: '4px 10px',
-                borderRadius: '8px',
-                backgroundColor: 'rgba(10, 14, 22, 0.78)',
-                border: '1px solid rgba(255,255,255,0.2)',
-                fontSize: '12px',
-                fontFamily: 'sans-serif',
-                color: '#fff',
-                boxShadow: '0 2px 8px rgba(0,0,0,0.4)'
-              }}
-            >
-              <span style={{ fontWeight: 'bold', color: item.senderTeam === 'blue' ? '#74c0fc' : '#ff8787' }}>
-                {item.senderTeam === 'blue' ? '🔵' : '🔴'} {item.senderName}:
-              </span>{' '}
-              {item.text}
-            </div>
-          ))}
+          {chatFeed.map((item) => {
+            const senderTheme = item.senderTeam === 'blue' ? blueTheme : redTheme
+            return (
+              <div
+                key={item.id}
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: '8px',
+                  backgroundColor: 'rgba(10, 14, 22, 0.78)',
+                  border: `1px solid ${senderTheme.css}66`,
+                  fontSize: '12px',
+                  fontFamily: 'sans-serif',
+                  color: '#fff',
+                  boxShadow: '0 2px 8px rgba(0,0,0,0.4)'
+                }}
+              >
+                <span style={{ fontWeight: 'bold', color: senderTheme.text }}>
+                  {senderTheme.emoji} {item.senderName}:
+                </span>{' '}
+                {item.text}
+              </div>
+            )
+          })}
         </div>
       )}
 
