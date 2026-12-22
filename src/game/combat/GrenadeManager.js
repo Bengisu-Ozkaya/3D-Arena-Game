@@ -5,22 +5,19 @@ import * as THREE from 'three';
  * Parabolik el bombası (G tuşu) 3B fiziğini, zemin sekmesini ve patlama efektlerini yönetir.
  */
 export class GrenadeManager {
-    constructor(scene, camera, soundManager) {
+    constructor(scene, camera, soundManager, colliders = []) {
         this.scene = scene;
         this.camera = camera;
         this.soundManager = soundManager;
+        this.colliders = colliders;
         this.grenades = [];   // { id, mesh, vx, vy, vz, life }
         this.explosions = []; // { mesh, age, maxAge }
     }
 
     spawnGrenade(id, start, velocity, colorHex = 0x2f3e46) {
         const group = new THREE.Group();
-        const bodyGeo = new THREE.SphereGeometry(0.18, 12, 10);
-        const bodyMat = new THREE.MeshStandardMaterial({
-            color: 0x2b303a,
-            roughness: 0.45,
-            metalness: 0.5
-        });
+        const bodyGeo = new THREE.SphereGeometry(0.18, 10, 8);
+        const bodyMat = new THREE.MeshLambertMaterial({ color: 0x2b303a });
         const body = new THREE.Mesh(bodyGeo, bodyMat);
 
         const ringGeo = new THREE.TorusGeometry(0.18, 0.03, 8, 16);
@@ -81,27 +78,76 @@ export class GrenadeManager {
             }
 
             g.vy -= gravity * dt;
-            g.mesh.position.x += g.vx * dt;
-            g.mesh.position.y += g.vy * dt;
-            g.mesh.position.z += g.vz * dt;
+            const r = 0.22;
+            const pos = g.mesh.position;
+
+            // X ekseni hareketi + siper/duvar sekmesi
+            const prevX = pos.x;
+            pos.x += g.vx * dt;
+            for (const box of this.colliders) {
+                if (
+                    pos.x + r > box.min.x && pos.x - r < box.max.x &&
+                    pos.y + r > box.min.y && pos.y - r < box.max.y &&
+                    pos.z + r > box.min.z && pos.z - r < box.max.z
+                ) {
+                    pos.x = prevX;
+                    g.vx *= -0.5;
+                    g.vz *= 0.8;
+                    break;
+                }
+            }
+
+            // Z ekseni hareketi + siper/duvar sekmesi
+            const prevZ = pos.z;
+            pos.z += g.vz * dt;
+            for (const box of this.colliders) {
+                if (
+                    pos.x + r > box.min.x && pos.x - r < box.max.x &&
+                    pos.y + r > box.min.y && pos.y - r < box.max.y &&
+                    pos.z + r > box.min.z && pos.z - r < box.max.z
+                ) {
+                    pos.z = prevZ;
+                    g.vz *= -0.5;
+                    g.vx *= 0.8;
+                    break;
+                }
+            }
+
+            // Y ekseni hareketi + siper üstü/altı sekmesi
+            const prevY = pos.y;
+            pos.y += g.vy * dt;
+            for (const box of this.colliders) {
+                if (
+                    pos.x + r > box.min.x && pos.x - r < box.max.x &&
+                    pos.y + r > box.min.y && pos.y - r < box.max.y &&
+                    pos.z + r > box.min.z && pos.z - r < box.max.z
+                ) {
+                    pos.y = prevY;
+                    g.vy = -g.vy * 0.42;
+                    g.vx *= 0.65;
+                    g.vz *= 0.65;
+                    break;
+                }
+            }
+
             g.mesh.rotation.x += 7 * dt;
             g.mesh.rotation.z += 5 * dt;
 
             // Zemin sekmesi
-            if (g.mesh.position.y < 0.22) {
-                g.mesh.position.y = 0.22;
+            if (pos.y < r) {
+                pos.y = r;
                 g.vy = Math.abs(g.vy) * 0.42;
                 g.vx *= 0.65;
                 g.vz *= 0.65;
             }
 
             // Arena duvar sınırları
-            if (Math.abs(g.mesh.position.x) > 29.2) {
-                g.mesh.position.x = Math.sign(g.mesh.position.x) * 29.2;
+            if (Math.abs(pos.x) > 29.2) {
+                pos.x = Math.sign(pos.x) * 29.2;
                 g.vx *= -0.5;
             }
-            if (Math.abs(g.mesh.position.z) > 29.2) {
-                g.mesh.position.z = Math.sign(g.mesh.position.z) * 29.2;
+            if (Math.abs(pos.z) > 29.2) {
+                pos.z = Math.sign(pos.z) * 29.2;
                 g.vz *= -0.5;
             }
         }

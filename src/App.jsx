@@ -364,9 +364,12 @@ function App() {
     const width = mountRef.current.clientWidth
     const height = mountRef.current.clientHeight
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true })
+    const renderer = new THREE.WebGLRenderer({
+      antialias: false,
+      powerPreference: 'high-performance'
+    })
     renderer.setSize(width, height)
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)) // yüksek çözünürlüklü ekranlar için optimizasyon
+    renderer.setPixelRatio(1) // yüksek FPS için 1x piksel oranı
 
     // Canvas elementini div'in içine ekliyoruz
     mountRef.current.innerHTML = ''
@@ -585,7 +588,7 @@ function App() {
     })
     networkManager.pickupManager = pickupManager
 
-    const grenadeManager = new GrenadeManager(scene, camera, soundManager)
+    const grenadeManager = new GrenadeManager(scene, camera, soundManager, arenaMap.colliders)
     networkManager.grenadeManager = grenadeManager
 
     // İlk kullanıcı dokunuşunda (lobi tıklaması / tuş basımı) ses motorunu önceden uyandır (ilk atış gecikmesini önler)
@@ -629,7 +632,7 @@ function App() {
     const handleReloadKey = (e) => {
       if (!isRunningAnimRef.current) return
 
-      const quickChats = ['Güzel Atış! 🔥', 'Yardım! 🆘', 'Ortaya Gel! 🎯', 'GG! 🤝']
+      const quickChats = ['Güzel Atış! 🔥', 'Yardım Lazım! 🆘', 'Ortaya Gel! 🎯', 'İyi Oyun! 🤝']
       if (e.code === 'KeyT' && !isWeaponMenuOpenRef.current) {
         e.preventDefault()
         const next = !isChatOpenRef.current

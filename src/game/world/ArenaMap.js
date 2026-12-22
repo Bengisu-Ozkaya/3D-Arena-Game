@@ -1,14 +1,6 @@
 import * as THREE from 'three';
 import { getTeamTheme } from '../constants/TeamThemes';
 
-/**
- * ArenaMap
- * Minimalist 3D Arena FPS Haritası
- * 
- * Sorumlulukları:
- * 1. Zemin, sınır duvarları ve taktiksel siperleri (kutular, sütunlar) oluşturur.
- * 2. Sahneye derinlik katan ortam (ambient) ve yönlü (directional) ışıkları ekler.
- */
 export class ArenaMap {
   constructor(scene) {
     this.scene = scene;
@@ -17,18 +9,21 @@ export class ArenaMap {
     // Bu sayede haritayı tek seferde açıp kapatabilir veya silebiliriz.
     this.mapGroup = new THREE.Group();
 
-    this.colliders = []
-    this.perimeterColliders = []
-    this.obstacles = []
-    this.jumpPads = []
-    this.currentMapId = null
+    this.colliders = [] //çarpışmaları tutuyor
+    this.perimeterColliders = [] //Haritanın sınır duvarlarının colliderı
+    this.obstacles = [] //Saklanabilen engeller/siperler
+    this.jumpPads = [] //zıplama pedlerinin konumu, yarıçapı ve fırlatma gücü
+    this.currentMapId = null //aktif harita id'si
+    //Takım renkleri
     this.teamColors = { red: 'crimson', blue: 'blue' }
-    this.redTeamMat = null
+    this.redTeamMat = null /*sadece hex kodu değiştirerek siperlerin renigin değiştirebiliriz */
     this.blueTeamMat = null
 
+    /*Oluşturulan harştaı tek bir yerde tutmak için group oluşturuluyor */
     this.dynamicGroup = new THREE.Group()
     this.mapGroup.add(this.dynamicGroup)
 
+    /*Işık, zemin, duvarlar ve haritayı kurar*/
     this.initLights();
     this.initFloor();
     this.initPerimeterWalls();
@@ -97,10 +92,13 @@ export class ArenaMap {
     ctx.fillStyle = '#4c525e';
     ctx.fillRect(0, 0, size, size);
 
-    // Kırmızı (Kuzey) ve Mavi (Güney) üs bölgeleri için hafif renk vurgusu
-    ctx.fillStyle = 'rgba(230, 57, 70, 0.10)';
+    const redCss = getTeamTheme('red', this.teamColors).css;
+    const blueCss = getTeamTheme('blue', this.teamColors).css;
+
+    // Kuzey (red slot) ve Güney (blue slot) üs bölgeleri için hafif renk vurgusu
+    ctx.fillStyle = `${redCss}1a`;
     ctx.fillRect(0, 0, size, size * 0.25);
-    ctx.fillStyle = 'rgba(77, 171, 247, 0.10)';
+    ctx.fillStyle = `${blueCss}1a`;
     ctx.fillRect(0, size * 0.75, size, size * 0.25);
 
     // 5 metrelik ince taktiksel ızgara (60m / 12 = 5m)
@@ -122,13 +120,13 @@ export class ArenaMap {
 
     // Takım üs sınır çizgileri (z = -15 ve z = +15)
     ctx.lineWidth = 5;
-    ctx.strokeStyle = 'rgba(255, 107, 107, 0.45)';
+    ctx.strokeStyle = `${redCss}73`;
     ctx.beginPath();
     ctx.moveTo(0, size * 0.25);
     ctx.lineTo(size, size * 0.25);
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(77, 171, 247, 0.45)';
+    ctx.strokeStyle = `${blueCss}73`;
     ctx.beginPath();
     ctx.moveTo(0, size * 0.75);
     ctx.lineTo(size, size * 0.75);
@@ -168,11 +166,10 @@ export class ArenaMap {
   initFloor() {
     const floorGeo = new THREE.PlaneGeometry(60, 60);
     const floorTexture = this.createFloorTexture();
-    const floorMat = new THREE.MeshStandardMaterial({
-      map: floorTexture,
-      roughness: 0.82,
-      metalness: 0.15
+    const floorMat = new THREE.MeshLambertMaterial({
+      map: floorTexture
     });
+    this.floorMat = floorMat;
 
     const floor = new THREE.Mesh(floorGeo, floorMat);
     // PlaneGeometry varsayılan olarak dik durur; zemine yatırmak için X ekseninde -90 derece çeviriyoruz
@@ -192,9 +189,8 @@ export class ArenaMap {
     const halfSize = arenaSize / 2;
     const wallThickness = 1;
 
-    const wallMat = new THREE.MeshStandardMaterial({
-      color: 0x3a3a42, // Koyu gri duvarlar
-      roughness: 0.9
+    const wallMat = new THREE.MeshLambertMaterial({
+      color: 0x3a3a42 // Koyu gri duvarlar
     });
 
     // 4 duvarın konum ve boyut tanımları: [genişlik, yükseklik, derinlik, x, y, z]
@@ -237,20 +233,23 @@ export class ArenaMap {
       if (o.team === 'red') o.color = `#${redHex.toString(16).padStart(6, '0')}`;
       if (o.team === 'blue') o.color = `#${blueHex.toString(16).padStart(6, '0')}`;
     });
+    if (this.floorMat) {
+      this.floorMat.map?.dispose();
+      this.floorMat.map = this.createFloorTexture();
+      this.floorMat.needsUpdate = true;
+    }
   }
 
   initCovers(mapId) {
     const redTheme = getTeamTheme('red', this.teamColors);
     const blueTheme = getTeamTheme('blue', this.teamColors);
 
-    const redTeamMat = new THREE.MeshStandardMaterial({
-      color: redTheme.hex,
-      roughness: 0.6
+    const redTeamMat = new THREE.MeshLambertMaterial({
+      color: redTheme.hex
     });
 
-    const blueTeamMat = new THREE.MeshStandardMaterial({
-      color: blueTheme.hex,
-      roughness: 0.6
+    const blueTeamMat = new THREE.MeshLambertMaterial({
+      color: blueTheme.hex
     });
 
     this.redTeamMat = redTeamMat;
@@ -337,16 +336,13 @@ export class ArenaMap {
       [-18, -19],
       ];
 
-    const baseMat = new THREE.MeshStandardMaterial({
-      color: 0x1e2230,
-      metalness: 0.7,
-      roughness: 0.35
+    const baseMat = new THREE.MeshLambertMaterial({
+      color: 0x1e2230
     });
-    const glowMat = new THREE.MeshStandardMaterial({
+    const glowMat = new THREE.MeshLambertMaterial({
       color: 0xc084fc,
       emissive: 0x9333ea,
-      emissiveIntensity: 0.85,
-      roughness: 0.25
+      emissiveIntensity: 0.85
     });
     const ringMat = new THREE.MeshBasicMaterial({
       color: 0x38bdf8,

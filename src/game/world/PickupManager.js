@@ -47,7 +47,7 @@ export class PickupManager {
         const accentColor = isHealth ? 0x00e676 : isGrenade ? 0xff5722 : 0xffb300;
 
         // 1. Zemin halkası (kutu toplanmış olsa bile yeniden doğacağı yeri belli eder)
-        const padGeo = new THREE.RingGeometry(0.46, 0.64, 24);
+        const padGeo = new THREE.RingGeometry(0.46, 0.64, 16);
         const padMat = new THREE.MeshBasicMaterial({
             color: accentColor,
             transparent: true,
@@ -66,16 +66,11 @@ export class PickupManager {
         crateGroup.position.set(p.x, baseY, p.z);
 
         if (isHealth) {
-            const boxMat = new THREE.MeshStandardMaterial({
-                color: 0xf4fff8,
-                roughness: 0.35,
-                metalness: 0.1
-            });
-            const crossMat = new THREE.MeshStandardMaterial({
+            const boxMat = new THREE.MeshLambertMaterial({ color: 0xf4fff8 });
+            const crossMat = new THREE.MeshLambertMaterial({
                 color: 0x00e676,
                 emissive: 0x00c853,
-                emissiveIntensity: 0.45,
-                roughness: 0.3
+                emissiveIntensity: 0.45
             });
 
             const body = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.66, 0.66), boxMat);
@@ -92,35 +87,24 @@ export class PickupManager {
                 crateGroup.add(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), crossMat));
             });
         } else if (isGrenade) {
-            const boxMat = new THREE.MeshStandardMaterial({
-                color: 0x262b36,
-                roughness: 0.5,
-                metalness: 0.45
-            });
-            const bombMat = new THREE.MeshStandardMaterial({
+            const boxMat = new THREE.MeshLambertMaterial({ color: 0x262b36 });
+            const bombMat = new THREE.MeshLambertMaterial({
                 color: 0xff5722,
                 emissive: 0xe64a19,
-                emissiveIntensity: 0.55,
-                roughness: 0.3
+                emissiveIntensity: 0.55
             });
 
             const base = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.34, 0.62), boxMat);
             base.position.y = -0.1;
-            const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 12), bombMat);
+            const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), bombMat);
             sphere.position.y = 0.22;
             crateGroup.add(base, sphere);
         } else {
-            const boxMat = new THREE.MeshStandardMaterial({
-                color: 0x2f3542,
-                roughness: 0.55,
-                metalness: 0.45
-            });
-            const stripeMat = new THREE.MeshStandardMaterial({
+            const boxMat = new THREE.MeshLambertMaterial({ color: 0x2f3542 });
+            const stripeMat = new THREE.MeshLambertMaterial({
                 color: 0xffb300,
                 emissive: 0xff8f00,
-                emissiveIntensity: 0.45,
-                roughness: 0.3,
-                metalness: 0.35
+                emissiveIntensity: 0.45
             });
 
             const body = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.48, 0.54), boxMat);

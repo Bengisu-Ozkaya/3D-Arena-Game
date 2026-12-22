@@ -790,32 +790,36 @@ export function GameHUD({
             zIndex: 25
           }}
         >
-          {killFeed.map((item) => (
-            <div
-              key={item.id}
-              style={{
-                padding: '5px 10px',
-                borderRadius: '6px',
-                backgroundColor: 'rgba(0, 0, 0, 0.65)',
-                border: '1px solid rgba(255, 255, 255, 0.2)',
-                fontFamily: 'sans-serif',
-                fontSize: '13px',
-                fontWeight: 'bold',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                boxShadow: '0 2px 8px rgba(0,0,0,0.4)'
-              }}
-            >
-              <span style={{ color: item.killerTeam === 'blue' ? '#74c0fc' : '#ff8787' }}>
-                {item.killerTeam === 'blue' ? '🔵' : '🔴'} {item.killerName}
-              </span>
-              <span style={{ opacity: 0.9 }}>{item.isHead ? '🎯' : '🔫'}</span>
-              <span style={{ color: item.victimTeam === 'blue' ? '#74c0fc' : '#ff8787' }}>
-                {item.victimTeam === 'blue' ? '🔵' : '🔴'} {item.victimName}
-              </span>
-            </div>
-          ))}
+          {killFeed.map((item) => {
+            const killerTheme = item.killerTeam === 'blue' ? blueTheme : redTheme
+            const victimTheme = item.victimTeam === 'blue' ? blueTheme : redTheme
+            return (
+              <div
+                key={item.id}
+                style={{
+                  padding: '5px 10px',
+                  borderRadius: '6px',
+                  backgroundColor: 'rgba(0, 0, 0, 0.65)',
+                  border: '1px solid rgba(255, 255, 255, 0.2)',
+                  fontFamily: 'sans-serif',
+                  fontSize: '13px',
+                  fontWeight: 'bold',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  boxShadow: '0 2px 8px rgba(0,0,0,0.4)'
+                }}
+              >
+                <span style={{ color: killerTheme.text }}>
+                  {killerTheme.emoji} {item.killerName}
+                </span>
+                <span style={{ opacity: 0.9 }}>{item.isHead ? '🎯' : '🔫'}</span>
+                <span style={{ color: victimTheme.text }}>
+                  {victimTheme.emoji} {item.victimName}
+                </span>
+              </div>
+            )
+          })}
         </div>
       )}
 
@@ -1156,7 +1160,7 @@ export function GameHUD({
                   }}
                 >
                   <span>
-                    {p.team === 'blue' ? '🔵 ' : '🔴 '}
+                    {p.team === 'blue' ? `${blueTheme.emoji} ` : `${redTheme.emoji} `}
                     {p.name}
                     {p.id === roomInfo.myId ? ' (Sen)' : ''}
                   </span>

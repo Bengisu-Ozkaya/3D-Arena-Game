@@ -277,7 +277,8 @@ export class NetworkManager {
             } else if (msg.type === 'player_shot') {
                 const shooter = this.remotePlayers[msg.id];
                 if (shooter) shooter.userData.lastShotTime = performance.now();
-                const shotColor = shooter?.userData.playerTeam === 'blue' ? 0x4dabf7 : 0xee4b2b;
+                const shooterTeam = shooter?.userData.playerTeam || 'red';
+                const shotColor = getTeamTheme(shooterTeam, this.teamColors).tracer;
                 this.weaponSystem?.createRemoteShot(msg.start, msg.end, msg.normal, shotColor, msg.weapon || 'rifle');
             } else if (msg.type === 'player_damaged') {
                 if (msg.targetId === this.myId) {

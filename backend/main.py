@@ -105,13 +105,15 @@ async def send_personal(websocket: WebSocket, message: dict):
         pass
 
 
-async def broadcast(message: dict, exclude_id: str | None = None, room: str | None = None):
-    """Sadece aynı odadaki (room) oyunculara mesaj yayınlar."""
+async def broadcast(message: dict, exclude_id: str | None = None, room: str | None = None, team: str | None = None):
+    """Sadece aynı odadaki (ve belirtildiyse aynı takımdaki) oyunculara mesaj yayınlar."""
     data = json.dumps(message)
     for pid, ws in list(connections.items()):
         if pid == exclude_id:
             continue
         if room is not None and players.get(pid, {}).get("room") != room:
+            continue
+        if team is not None and players.get(pid, {}).get("team") != team:
             continue
         try:
             await ws.send_text(data)
@@ -148,6 +150,23 @@ async def remove_player_from_room(player_id: str):
     payload = get_room_payload(old_room)
     if payload:
         await broadcast({"type": "room_update", **payload}, room=old_room)
+
+    # Aktif maçta bir takımda hiç oyuncu kalmadıysa, oyuncusu kalan takım hükmen kazanır ve maç biter
+    if room.get("started") and not room.get("winner"):
+        remaining_teams = {players[pid]["team"] for pid in remaining if pid in players}
+        if len(remaining_teams) == 1:
+            winner_team = next(iter(remaining_teams))
+            room["winner"] = winner_team
+            room["started"] = False
+            room["combatReady"] = False
+            await broadcast({
+                "type": "match_ended",
+                "winner": winner_team,
+                "scores": room["scores"],
+                "targetScore": room["targetScore"],
+                "players": payload["players"] if payload else [players[pid] for pid in remaining if pid in players],
+                "reason": "forfeit",
+            }, room=old_room)
 
 
 async def unlock_room_combat(room_id: str, expected_round: int, delay: int = 10):
@@ -201,6 +220,33 @@ async def respawn_player(player_id: str, expected_room: str):
     }, room=expected_room)
 
 
+def _make_boxes(specs):
+    """(w, h, d, cx, cy, cz) listesinden (minX, maxX, minY, maxY, minZ, maxZ) AABB listesi üretir."""
+    return [
+        (cx - w / 2, cx + w / 2, cy - h / 2, cy + h / 2, cz - d / 2, cz + d / 2)
+        for (w, h, d, cx, cy, cz) in specs
+    ]
+
+
+MAP_COLLIDERS = {
+    "classic": _make_boxes([
+        (4, 2, 1, -5, 1, -5), (4, 2, 1, 5, 1, -5),
+        (4, 2, 1, -5, 1, 5), (4, 2, 1, 5, 1, 5),
+        (18, 4, 1, 0, 2, 15), (18, 4, 1, 0, 2, -15),
+        (2, 6, 2, -15, 3, -15), (2, 6, 2, 15, 3, -15),
+        (2, 6, 2, -15, 3, 15), (2, 6, 2, 15, 3, 15),
+        (1, 2, 8, -20, 1, 0), (1, 2, 8, 20, 1, 0),
+    ]),
+    "towers": _make_boxes([
+        (3, 6, 3, -8, 3, -8), (3, 6, 3, 8, 3, -8),
+        (3, 6, 3, -8, 3, 8), (3, 6, 3, 8, 3, 8),
+        (1.5, 2, 4, -5, 1, 0), (1.5, 2, 4, 5, 1, 0),
+        (14, 3, 1.5, 0, 1.5, -17), (14, 3, 1.5, 0, 1.5, 17),
+        (2.5, 4, 12, -22, 2, 0), (2.5, 4, 12, 22, 2, 0),
+    ]),
+}
+
+
 async def detonate_grenade(
     room_id: str,
     owner_id: str,
@@ -209,7 +255,11 @@ async def detonate_grenade(
     velocity: dict,
     expected_round: int,
 ):
-    """El bombasının 1.8sn'lik parabolik uçuşunu sunucuda simüle edip alan hasarı (AoE) uygular."""
+    """El bombasının 1.8sn'lik parabolik uçuşunu sunucuda (siper sekmesi dahil) simüle edip alan hasarı uygular."""
+    room = rooms.get(room_id)
+    map_id = room.get("map", "classic") if room else "classic"
+    colliders = MAP_COLLIDERS.get(map_id, MAP_COLLIDERS["classic"])
+
     x = float(start.get("x", 0.0))
     y = float(start.get("y", 1.4))
     z = float(start.get("z", 0.0))
@@ -217,15 +267,42 @@ async def detonate_grenade(
     vy = max(-15.0, min(22.0, float(velocity.get("y", 6.0))))
     vz = max(-25.0, min(25.0, float(velocity.get("z", 0.0))))
 
-    dt = 0.05
+    r = 0.22
+    dt = 0.025
     steps = int(1.8 / dt)
     for _ in range(steps):
         vy -= 24.0 * dt
+
+        prev_x = x
         x += vx * dt
-        y += vy * dt
+        for (min_x, max_x, min_y, max_y, min_z, max_z) in colliders:
+            if x + r > min_x and x - r < max_x and y + r > min_y and y - r < max_y and z + r > min_z and z - r < max_z:
+                x = prev_x
+                vx *= -0.5
+                vz *= 0.8
+                break
+
+        prev_z = z
         z += vz * dt
-        if y < 0.22:
-            y = 0.22
+        for (min_x, max_x, min_y, max_y, min_z, max_z) in colliders:
+            if x + r > min_x and x - r < max_x and y + r > min_y and y - r < max_y and z + r > min_z and z - r < max_z:
+                z = prev_z
+                vz *= -0.5
+                vx *= 0.8
+                break
+
+        prev_y = y
+        y += vy * dt
+        for (min_x, max_x, min_y, max_y, min_z, max_z) in colliders:
+            if x + r > min_x and x - r < max_x and y + r > min_y and y - r < max_y and z + r > min_z and z - r < max_z:
+                y = prev_y
+                vy = -vy * 0.42
+                vx *= 0.65
+                vz *= 0.65
+                break
+
+        if y < r:
+            y = r
             vy = abs(vy) * 0.42
             vx *= 0.65
             vz *= 0.65
@@ -610,18 +687,21 @@ async def websocket_endpoint(websocket: WebSocket):
                 }, exclude_id=player_id, room=room_id)
                 
             elif msg_type == "quick_chat":
-             p = players[player_id]
-             room_id = p.get("room")
-             text = msg.get("text")
-             if not room_id or text not in ALLOWED_QUICK_CHATS:
-                 continue
-             await broadcast({
-                 "type": "chat_message",
-                 "senderId": player_id,
-                 "senderName": p["name"],
-                 "senderTeam": p["team"],
-                 "text": text,
-             }, room=room_id)
+                p = players[player_id]
+                room_id = p.get("room")
+                room = rooms.get(room_id)
+                text = msg.get("text")
+                if not room_id or not room or text not in ALLOWED_QUICK_CHATS:
+                    continue
+                # Maç başladıysa sadece aynı takımdakiler görsün; lobide tüm oda görsün
+                target_team = p["team"] if room.get("started") else None
+                await broadcast({
+                    "type": "chat_message",
+                    "senderId": player_id,
+                    "senderName": p["name"],
+                    "senderTeam": p["team"],
+                    "text": text,
+                }, room=room_id, team=target_team)
 
             elif msg_type == "throw_grenade":
                 p = players[player_id]

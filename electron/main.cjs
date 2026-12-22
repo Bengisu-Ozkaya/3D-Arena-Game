@@ -1,6 +1,10 @@
 const { app, BrowserWindow, Menu } = require('electron');
 const path = require('path');
 
+// Harici GPU ve donanım hızlandırmayı zorla (Windows'ta yazılım render / dahili GPU düşüşünü engeller)
+app.commandLine.appendSwitch('force_high_performance_gpu');
+app.commandLine.appendSwitch('ignore-gpu-blocklist');
+
 function createWindow() {
   // Üst menü çubuğunu kaldırıyoruz: böylece Ctrl+W (çömelip yürüme) veya Ctrl+R oyunu kapatıp yenilemez!
   Menu.setApplicationMenu(null);
