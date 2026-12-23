@@ -26,7 +26,7 @@ const backButtonStyle = {
   cursor: 'pointer'
 }
 
-function TeamColumn({ title, players, isActiveTeam, theme, myId, hostId, activeLabel, switchLabel, onSwitch, colorPicker }) {
+function TeamColumn({ title, players, isActiveTeam, switchDisabled = false, theme, myId, hostId, activeLabel, switchLabel, onSwitch, colorPicker }) {
   return (
     <div
       style={{
@@ -79,18 +79,20 @@ function TeamColumn({ title, players, isActiveTeam, theme, myId, hostId, activeL
 
       <button
         onClick={onSwitch}
-        disabled={isActiveTeam}
+        disabled={isActiveTeam || switchDisabled}
+        title={switchDisabled ? 'Takımında tek oyuncusun, takımını boş bırakamazsın' : undefined}
         style={{
           marginTop: '8px',
           width: '100%',
           padding: '7px',
           borderRadius: '6px',
           border: 'none',
-          backgroundColor: isActiveTeam ? theme.disabledBtn : theme.btnColor,
+          backgroundColor: (isActiveTeam || switchDisabled) ? theme.disabledBtn : theme.btnColor,
           color: '#fff',
           fontSize: '12px',
           fontWeight: 'bold',
-          cursor: isActiveTeam ? 'default' : 'pointer'
+          opacity: switchDisabled ? 0.5 : 1,
+          cursor: isActiveTeam ? 'default' : switchDisabled ? 'not-allowed' : 'pointer'
         }}
       >
         {isActiveTeam ? activeLabel : switchLabel}
@@ -750,24 +752,29 @@ export function LobbyModal({
               [← Ayrıl
             </button>
 
-            {isHost ? (
-              <button
-                onClick={onStartGame}
-                style={{
-                  flex: 1,
-                  padding: '11px',
-                  borderRadius: '8px',
-                  border: 'none',
-                  backgroundColor: '#00e676',
-                  color: '#111',
-                  fontSize: '15px',
-                  fontWeight: 'bold',
-                  cursor: 'pointer'
-                }}
-              >
-                🚀 Oyunu Başlat
-              </button>
-            ) : (
+            {isHost ? (() => {
+              const teamsUnbalanced = (redPlayers.length + bluePlayers.length) >= 2 && (redPlayers.length === 0 || bluePlayers.length === 0)
+              return (
+                <button
+                  onClick={onStartGame}
+                  disabled={teamsUnbalanced}
+                  title={teamsUnbalanced ? 'Her iki takımda en az 1 oyuncu olmalıdır' : undefined}
+                  style={{
+                    flex: 1,
+                    padding: '11px',
+                    borderRadius: '8px',
+                    border: 'none',
+                    backgroundColor: teamsUnbalanced ? 'rgba(255, 255, 255, 0.14)' : '#00e676',
+                    color: teamsUnbalanced ? 'rgba(255, 255, 255, 0.55)' : '#111',
+                    fontSize: teamsUnbalanced ? '13px' : '15px',
+                    fontWeight: 'bold',
+                    cursor: teamsUnbalanced ? 'not-allowed' : 'pointer'
+                  }}
+                >
+                  {teamsUnbalanced ? '⚠️ Her iki takımda oyuncu olmalı' : '🚀 Oyunu Başlat'}
+                </button>
+              )
+            })() : (
               <div
                 style={{
                   flex: 1,

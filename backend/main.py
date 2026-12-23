@@ -349,18 +349,23 @@ async def detonate_grenade(
         if target["hp"] <= 0:
             target["hp"] = 0
             target["deaths"] += 1
-            if not is_friendly_or_self:
+            if is_friendly_or_self:
+                # Kendi bombasıyla veya takım arkadaşı bombasıyla ölünce karşı takıma +1 skor yazılır
+                scoring_team = "blue" if owner_team == "red" else "red"
+                room["scores"][scoring_team] += 1
+            else:
+                scoring_team = owner_team
                 attacker["kills"] += 1
-                room["scores"][owner_team] += 1
+                room["scores"][scoring_team] += 1
             room_players = {pid: pl for pid, pl in players.items() if pl.get("room") == room_id}
 
-            if not is_friendly_or_self and room["scores"][owner_team] >= room["targetScore"]:
+            if room["scores"][scoring_team] >= room["targetScore"]:
                 room["started"] = False
                 room["combatReady"] = False
-                room["winner"] = owner_team
+                room["winner"] = scoring_team
                 await broadcast({
                     "type": "match_ended",
-                    "winner": owner_team,
+                    "winner": scoring_team,
                     "killerId": owner_id,
                     "victimId": tid,
                     "scores": room["scores"],
@@ -623,6 +628,16 @@ async def websocket_endpoint(websocket: WebSocket):
                 room = rooms.get(room_id)
                 # Sadece oda kurucusu (hostId) maçı başlatabilir!
                 if not room or room["hostId"] != player_id:
+                    continue
+
+                room_members = [pl for pl in players.values() if pl.get("room") == room_id]
+                red_count = sum(1 for pl in room_members if pl["team"] == "red")
+                blue_count = sum(1 for pl in room_members if pl["team"] == "blue")
+                if len(room_members) >= 2 and (red_count == 0 or blue_count == 0):
+                    await send_personal(websocket, {
+                        "type": "room_error",
+                        "message": "Oyunu başlatmak için her iki takımda en az 1 oyuncu olmalıdır!",
+                    })
                     continue
 
                 room["started"] = True

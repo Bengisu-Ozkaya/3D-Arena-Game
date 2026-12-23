@@ -524,9 +524,29 @@ export function GameHUD({
             {matchCountdown}
           </div>
           {matchCountdown !== 'BAŞLA!' && (
-            <div style={{ fontSize: '16px', fontFamily: 'monospace', fontWeight: 'bold', color: '#fff', textShadow: '0 2px 6px #000', textAlign: 'center' }}>
-              HAZIRLAN! • [B] Silah Seç
-            </div>
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.stopPropagation()
+                onToggleWeaponMenu?.()
+              }}
+              style={{
+                marginTop: '8px',
+                padding: '8px 16px',
+                borderRadius: '10px',
+                border: '1.5px solid rgba(0, 255, 136, 0.7)',
+                backgroundColor: 'rgba(14, 17, 26, 0.78)',
+                fontSize: '15px',
+                fontFamily: 'monospace',
+                fontWeight: 'bold',
+                color: '#69f0ae',
+                textShadow: '0 2px 6px #000',
+                cursor: 'pointer',
+                pointerEvents: 'auto'
+              }}
+            >
+              {isMobile ? '🔫 Silah Seç' : 'HAZIRLAN! • [B] Silah Seç'}
+            </button>
           )}
         </div>
       )}
@@ -1000,28 +1020,31 @@ export function GameHUD({
           }}
         >
           <div style={{ fontSize: '38px', fontWeight: 'bold', marginBottom: '6px' }}>💀 ÖLDÜN!</div>
-          {killedBy && (
-            <div
-              style={{
-                marginBottom: '8px',
-                padding: '5px 14px',
-                borderRadius: '999px',
-                backgroundColor: 'rgba(0, 0, 0, 0.55)',
-                border: '1px solid rgba(255, 255, 255, 0.2)',
-                fontSize: '14px',
-                fontFamily: 'sans-serif',
-                fontWeight: 'bold'
-              }}
-            >
-              Seni vuran:{' '}
-              <span style={{ color: killedBy.team === 'blue' ? '#74c0fc' : '#ff8787' }}>
-                {killedBy.team === 'blue' ? '🔵' : '🔴'} {killedBy.name}
-              </span>
-              {killedBy.isHead && (
-                <span style={{ color: '#ffd43b', marginLeft: '6px' }}>🎯 Kafadan!</span>
-              )}
-            </div>
-          )}
+          {killedBy && (() => {
+            const killerTheme = killedBy.team === 'blue' ? blueTheme : redTheme
+            return (
+              <div
+                style={{
+                  marginBottom: '8px',
+                  padding: '5px 14px',
+                  borderRadius: '999px',
+                  backgroundColor: 'rgba(0, 0, 0, 0.55)',
+                  border: '1px solid rgba(255, 255, 255, 0.2)',
+                  fontSize: '14px',
+                  fontFamily: 'sans-serif',
+                  fontWeight: 'bold'
+                }}
+              >
+                Seni vuran:{' '}
+                <span style={{ color: killerTheme.text }}>
+                  {killerTheme.emoji} {killedBy.isSelf ? 'Kendin (💣)' : killedBy.name}
+                </span>
+                {killedBy.isHead && (
+                  <span style={{ color: '#ffd43b', marginLeft: '6px' }}>🎯 Kafadan!</span>
+                )}
+              </div>
+            )
+          })()}
           <div style={{ fontSize: '20px', marginBottom: '16px' }}>Yeniden doğuluyor: {respawnTimer}...</div>
 
           <div

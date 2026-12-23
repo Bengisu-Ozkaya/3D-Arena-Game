@@ -360,7 +360,7 @@ export class NetworkManager {
                 } : null;
 
                 const killedBy = (msg.victimId === this.myId && killer)
-                    ? { name: killer.name, team: killer.team, isHead: Boolean(msg.isHead) }
+                    ? { name: killer.name, team: killer.team, isHead: Boolean(msg.isHead), isSelf: msg.killerId === this.myId }
                     : undefined;
 
                 const me = msg.players[this.myId];
