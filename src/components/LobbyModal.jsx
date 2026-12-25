@@ -107,7 +107,6 @@ const MAP_OPTIONS = [
 ]
 
 const TARGET_SCORE_OPTIONS = [
-  { value: 5, label: '⚡ 5 (Test)' },
   { value: 50, label: '50' },
   { value: 100, label: '100' },
   { value: 150, label: '150' },

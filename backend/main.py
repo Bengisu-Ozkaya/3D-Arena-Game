@@ -14,7 +14,7 @@ TEAM_SPAWNS = {
 }
 
 ROOM_ID_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-ALLOWED_TARGET_SCORES = (5, 50, 100, 150, 200, 250)
+ALLOWED_TARGET_SCORES = (50, 100, 150, 200, 250)
 ALLOWED_MAPS = ("classic", "towers")
 ALLOWED_TEAM_COLORS = ("crimson", "orange", "purple", "blue", "green", "gold")
 

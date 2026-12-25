@@ -146,7 +146,7 @@ flowchart TD
 
 ### 7.1. Sunucu Yetkili Oda ve Lobi Sistemi (`backend/main.py`)
 * **Oda Durumu (`rooms` Sözlüğü) ve Kurucu Yetkisi (`hostId`):**
-  * `create_room`: Oyuncu adını, oda adını ve hedef öldürme sayısını (`5` hızlı test veya `50, 100, 150, 200, 250`) alır; karışıklığı önleyen (`0/O`, `1/I` hariç) 5 haneli benzersiz bir `roomId` üretir ve kuran kişiyi `hostId` atar.
+  * `create_room`: Oyuncu adını, oda adını ve hedef öldürme sayısını (`50, 100, 150, 200, 250`) alır; karışıklığı önleyen (`0/O`, `1/I` hariç) 5 haneli benzersiz bir `roomId` üretir ve kuran kişiyi `hostId` atar.
   * `join_room`: Yalnızca geçerli bir `roomId` varsa odaya alır (aksi hâlde `room_error` döner) ve takım dengesini korumak için az sayıda oyuncusu olan takıma otomatik yerleştirir.
   * `switch_team` & `start_game`: Bekleme odasında takımlar arası geçiş yapılabilir (**maç başladıktan sonra `room["started"] == True` iken takım değiştirme sunucu tarafından kilitlenir**); maçı başlatma yetkisi sunucu tarafında (`room["hostId"] == player_id`) yalnızca kurucuya verilir. Kurucu bağlantıyı keserse yetki otomatik olarak odadaki sıradaki oyuncuya geçer (**Host Migration**), odada kimse kalmazsa oda silinir (**Garbage Collection**).
 * **Sunucu Yetkili Çatışma, Hedef Skor ve Takım Koruması:**
@@ -177,3 +177,90 @@ flowchart LR
     D -->|"Takım Değiştir (switch_team)"| D
     D -->|"Kurucu: Oyunu Başlat (game_started)"| E["3B Arena Maçı (Eşzamanlı Başlangıç)"]
 ```
+
+---
+
+## 8. 4. Hafta Mimarisi: Silah Sınıfları, 2 Harita, El Bombası, Takım Renkleri ve Taktiksel HUD
+
+### 8.1. Silah Sınıfları, ADS/Dürbün ve Çatışma Mekaniği (`WeaponConfigs.js`, `WeaponSystem.js`)
+* **3 Silah Sınıfı:**
+  * **Taramalı (`rifle`):** Otomatik (`130ms`), `30/90` mermi, Gövde `25` / Kafa `50` hasar, `34°` ADS.
+  * **Pompalı (`shotgun`):** Yarı otomatik (`780ms`), `6/24` mermi, `7` saçma × `12 / 18` hasar (tek ağ paketinde toplu vuruş), `44°` ADS.
+  * **Keskin Nişancı (`sniper`):** Yarı otomatik (`1150ms`), `8/32` mermi, Gövde `50` / Kafa `100` (tek atış HS) hasar, `18°` tam ekran siyah dürbün (Sniper Scope).
+* **Sağ Tık Toggle ADS & `mousedown/mouseup`:** W3C Pointer Events standardında bir fare tuşu basılıyken ikinci tuşun `pointerdown` üretmemesi sorunu `mousedown/mouseup` ile aşılmış; sağ tık aç/kapa (toggle) nişan alma haline getirilmiştir.
+* **Görsel & İşitsel Geri Bildirim:** 45ms 3B namlu ucu parlaması (Muzzle Flash), 2.5sn sonra otomatik temizlenen mermi izleri, 0 mermide ekranda `⚠️ MERMİ BİTTİ!` uyarısı ve ilk atış gecikmesini önleyen duyulmaz `-84 dB @ 18 Hz` keep-alive osilatörlü `SoundManager.js`.
+
+### 8.2. İki Harita, Zıplama Pedleri, El Bombası ve Sandıklar (`ArenaMap.js`, `GrenadeManager.js`, `PickupManager.js`)
+* **2 Seçilebilir Harita:** `Klasik Arena` ve `Kuleler` (4m yan platformlar + 6m merkez kuleleri + mor parlayan **Jump Pad** zıplama pedleri).
+* **El Bombası (`G` / mobil `💣`):** Parabolik uçuş, hem istemci (`GrenadeManager.js`) hem sunucuda (`backend/main.py` — `MAP_COLLIDERS`) eksen ayrımlı **AABB duvar/siper sekmesi**, 1.8sn sonra `6.5m` alan hasarı (kendi/takım arkadaşı hasarı dahil; kendini öldürme karşı takıma `+1` skor yazar).
+* **Sunucu Yetkili Sandıklar (`PickupManager.js`):** Haritada dönen **Can (`+30 HP`, 15sn)**, **Cephane (`+1 şarjör`, 12sn)** ve **El Bombası (`+1 BOMBA`, 75sn)** sandıkları.
+
+### 8.3. 6 Seçilebilir Takım Rengi ve Taktiksel HUD (`TeamThemes.js`, `GameHUD.jsx`, `Minimap.jsx`, `LobbyModal.jsx`, `HowToPlayModal.jsx`)
+* **6 Takım Rengi (`Kırmızı, Turuncu, Mor, Mavi, Yeşil, Sarı`):** Host tarafından her takım kartının üstünden seçilir (iki takım aynı rengi alamaz); 3B oyuncu modelleri, isim etiketi çerçeveleri, arena siperleri, zemin üs çizgileri, ateş ışınları, Kill Feed, Quick Chat ve maç sonu istatistikleriyle anlık senkronize olur.
+* **Taktiksel HUD:** 2B Canvas **Mini Harita / Radar**, hasar yönü göstergesi, uçan hasar sayıları (`-25`, `-50!`, `-100!`), seri öldürme duyuruları (Kill Streaks), düşük can (`≤25 HP`) kırmızı nabız uyarısı, canlı maç kronometresi, her iki takım için ayrı `🏆 MVP` rozeti, 3sn doğum dokunulmazlığı (`🛡️`), takım içi hızlı sohbet (`T` + `1–4`), "Nasıl Oynanır?" bilgi paneli ve boş takımla (`2v0`) maç başlatma / hükmen galibiyet (`forfeit`) kuralları.
+
+---
+
+## 9. 5. Hafta Mimarisi: Çoklu Platform Çıktıları, Bulut Dağıtımı ve Çapraz Platform Gecikme (Lag) Raporu
+
+### 9.1. Çoklu Platform Paketleme Mimarisi
+Aynı React + Three.js kod tabanı tek bir kaynak ağaçtan 3 farklı platforma derlenmiştir:
+
+1. **Web (Production Build — Vite + FastAPI StaticFiles):**
+   * `npm run build` ile `dist/` klasörüne statik bundle üretilir.
+   * `backend/main.py` hem `/ws` WebSocket uç noktasını hem de `dist/` statik dosyalarını tek servisten (`https://arena-fps-server-702531504361.europe-west1.run.app`) sunar.
+2. **Windows Masaüstü Uygulaması (`.exe` — Electron 45 Portable):**
+   * `electron/main.cjs`: Tam ekran açılış (`fullscreen: true`), `F11` tam ekran geçişi, `Menu.setApplicationMenu(null)` (`Ctrl+W` ile pencerenin kapanmasını engeller), `ESC` ile otomatik Duraklatma Menüsü.
+   * `force_high_performance_gpu` ve `ignore-gpu-blocklist` bayraklarıyla Windows'ta harici GPU zorlaması; `npm run electron:build` ile tek dosya taşınabilir `release/3D Arena FPS 1.0.0.exe` çıktısı alınmıştır.
+3. **Android Mobil Uygulaması (`.apk` — Capacitor 9):**
+   * `capacitor.config.json` + `android/` projesi (`screenOrientation="sensorLandscape"`, `compileSdkVersion = 36`, JDK 21 + Gradle `9.3.1`).
+   * `npm run build` → `npx cap sync android` → `.\gradlew assembleDebug` akışıyla `android/app/build/outputs/apk/debug/app-debug.apk` çıktısı üretilmiştir.
+   * Dokunmatik kontroller (sol alt sanal joystick, sağ ekran kamera dönüşü, mobil aksiyon butonları) ve `.scrollable-modal` kaydırma düzeltmeleri doğrulanmıştır.
+
+### 9.2. Docker Konteynerizasyonu ve Google Cloud Run Canlı Dağıtımı
+* **Konteyner Yapısı (`dockerfile`, `backend/requirements.txt`, `.dockerignore`, `.gcloudignore`):**
+  * `python:3.11-slim` tabanlı imaj içinde `fastapi`, `uvicorn[standard]`, `websockets` kurulur; `backend/` ve `dist/` kopyalanarak `uvicorn backend.main:app --host 0.0.0.0 --port ${PORT:-8080}` ile ayağa kaldırılır.
+  * `.gcloudignore` sayesinde `dist/` klasörü GitHub reposuna girmeden Cloud Build'e aktarılır.
+* **Canlı Servis Konfigürasyonu:**
+  * **Bölge:** `europe-west1` (Belçika)
+  * **Canlı URL:** `https://arena-fps-server-702531504361.europe-west1.run.app`
+  * **WebSocket Adresi (`.env` → `VITE_WS_URL`):** `wss://arena-fps-server-702531504361.europe-west1.run.app/ws`
+  * **Durumlu (Stateful) WebSocket Parametreleri:** `--max-instances 1 --timeout 3600 --session-affinity` (tüm oyuncuların aynı bellek içi `rooms` sözlüğüne bağlanması ve uzun maçlarda WebSocket bağlantısının kopmaması için).
+
+```mermaid
+flowchart TB
+    subgraph Clients["Çoklu Platform İstemcileri"]
+        W["🌐 Web Tarayıcı (Chrome / Production)"]
+        E["🖥️ Windows Masaüstü (Electron .exe)"]
+        A["📱 Android Uygulaması (Capacitor .apk)"]
+    end
+
+    subgraph Cloud["Google Cloud Run (europe-west1 / Docker)"]
+        S["⚡ FastAPI + Uvicorn (backend/main.py)<br/>HTTPS Statik (dist/) + WSS (/ws)<br/>max-instances=1 | session-affinity | timeout=3600s"]
+    end
+
+    W <-->|"wss://.../ws (30ms state + 2s ping)"| S
+    E <-->|"wss://.../ws (30ms state + 2s ping)"| S
+    A <-->|"wss://.../ws (30ms state + 2s ping)"| S
+```
+
+### 9.3. Performans Optimizasyonları (FPS İyileştirme Raporu)
+Windows `.exe` testlerinde başlangıçta gözlenen **20–30 FPS** darboğazı analiz edilip aşağıdaki optimizasyonlarla **2 kat** artırılmıştır:
+* `WebGLRenderer`: `antialias: false`, `powerPreference: 'high-performance'`, `setPixelRatio(1)`.
+* `electron/main.cjs`: `force_high_performance_gpu` ve `ignore-gpu-blocklist`.
+* `ArenaMap.js`, `PickupManager.js`, `GrenadeManager.js`: Ağır PBR `MeshStandardMaterial` yerine hafif mat ışıklandırmalı `MeshLambertMaterial` kullanımı ve küre/halka segment sayılarının azaltılması.
+* **Sonuç:** Sandıklar görüş alanındayken **20 FPS → 40 FPS**, normal görüşte **30 FPS → 50–60 FPS**.
+
+### 9.4. Çapraz Platform Gecikme (RTT / Ping), Paket Kaybı ve Senkronizasyon Test Raporu
+Web, Windows (`.exe`) ve Android (`.apk`) istemcileri **aynı oda (Oda ID)** içinde eşzamanlı olarak Google Cloud Run (`europe-west1`) sunucusuna bağlanarak test edilmiştir:
+
+| Platform | İstemci Türü | Ortalama FPS | Ortalama RTT (Ping) | Paket Kaybı / Kopma | Senkronizasyon Gözlemi |
+| :--- | :--- | :---: | :---: | :---: | :--- |
+| **Web** | Chrome (Vite Production) | **55–60 FPS** | **75–90 ms** | `%0` (TCP/WSS) | 30ms güncelleme + Lerp ile takılmasız akış |
+| **Windows** | Electron Portable (`.exe`) | **40–60 FPS** | **80–95 ms** | `%0` (TCP/WSS) | GPU + `MeshLambertMaterial` sonrası akıcı |
+| **Android** | Capacitor WebView (`.apk`) | **45–60 FPS** | **80–100 ms** (Mobil Veri) | `%0` (TCP/WSS) | Dokunmatik kontroller + Quick Chat + bomba sekmesi uyumlu |
+
+#### Teknik Değerlendirme ve Gözlemler:
+* **RTT (Ping) Analizi:** Türkiye'den Google Cloud `europe-west1` (Belçika) veri merkezine fiziksel ağ gecikmesi ortalama **~80 ms** ölçülmüştür. İlk testlerde yerel Wi-Fi ağında gözlenen `1000+ ms` gecikmenin sunucu değil yerel ağ kaynaklı olduğu, mobil veri testinde (`80–100 ms`) doğrulanmıştır.
+* **Paket Kaybı ve Güvenilirlik:** WebSocket (`wss://`) TCP tabanlı çalıştığı için paket kaybı protokol düzeyinde yeniden iletimle telafi edilmiş; bağlantı kopması durumunda `NetworkManager.js` içindeki otomatik yeniden bağlanma (`1.2sn`) mekanizması doğrulanmıştır.
+* **Senkronizasyon Gecikmesi:** İstemciler `30ms` (~33 Hz) aralıkla ve yalnızca hareket/dönüş olduğunda (*Delta Filtering*) paket gönderir; karşı tarafta **Entity Interpolation (`Lerp`)** uygulandığı için ~80 ms RTT altında bile rakip hareketleri ışınlanma olmadan akıcı görünmektedir. Hasar, skor, el bombası patlama noktası ve sandık yenilenmesi tamamen **sunucu otoriter** olarak doğrulandığından istemciler arası tutarsızlık (desync) oluşmamaktadır.
